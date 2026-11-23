@@ -1,0 +1,97 @@
+#include "core.h"
+#include <cctype>
+namespace t360 {
+std::string num(U64 n){char b[40];
+#ifdef TRANSFER360_HOST
+sprintf(b,"%llu",n);
+#else
+sprintf_s(b,"%I64u",n);
+#endif
+return b;}
+std::string enc(const std::string&s){const char*h="0123456789ABCDEF";std::string o;for(size_t i=0;i<s.size();++i){unsigned char c=s[i];if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'||c=='~')o+=c;else{o+='%';o+=h[c>>4];o+=h[c&15];}}return o;}
+int hex(char c){if(c>='0'&&c<='9')return c-'0';if(c>='A'&&c<='F')return c-'A'+10;if(c>='a'&&c<='f')return c-'a'+10;return -1;}
+std::string dec(const std::string&s){std::string o;for(size_t i=0;i<s.size();++i){if(s[i]=='%'&&i+2<s.size()&&hex(s[i+1])>=0&&hex(s[i+2])>=0){o+=(char)((hex(s[i+1])<<4)|hex(s[i+2]));i+=2;}else o+=s[i];}return o;}
+std::vector<std::string> split(const std::string&s,char d){std::vector<std::string> v;size_t a=0,b;while((b=s.find(d,a))!=std::string::npos){v.push_back(s.substr(a,b-a));a=b+1;}v.push_back(s.substr(a));return v;}
+std::vector<Entry> parseEntries(const std::string&t){std::vector<Entry> out;std::vector<std::string> lines=split(t,'\n');for(size_t i=0;i<lines.size();++i){std::vector<std::string> c=split(lines[i],'\t');if(c.size()!=5||(c[0]!="f"&&c[0]!="d"))continue;Entry e;e.dir=c[0]=="d";e.name=dec(c[1]);e.path=dec(c[3]);e.etag=c[4];
+#ifdef TRANSFER360_HOST
+e.size=strtoull(c[2].c_str(),NULL,10);
+#else
+e.size=_strtoui64(c[2].c_str(),NULL,10);
+#endif
+out.push_back(e);}return out;}
+std::string bytes(U64 n){const char*units[]={"B","KB","MB","GB","TB"};int u=0;double v=(double)n;while(v>=1024&&u<4){v/=1024;++u;}char b[64];sprintf(b,u?"%.1f %s":"%.0f %s",v,units[u]);return b;}
+std::string parent(const std::string&p,char sep){size_t pos=p.find_last_of(sep);if(pos==std::string::npos)return "";if(sep=='\\'&&pos<=p.find(':')+1)return p.substr(0,p.find(':')+1);return p.substr(0,pos);}
+U64 hash64(const std::string&s){U64 h=(U64)1469598103934665603ULL;for(size_t i=0;i<s.size();++i){h^=(unsigned char)s[i];h*=(U64)1099511628211ULL;}return h;}
+std::string hashText(const std::string&s){char b[24];
+#ifdef TRANSFER360_HOST
+sprintf(b,"%016llx",hash64(s));
+#else
+sprintf_s(b,"%016I64x",hash64(s));
+#endif
+return b;}
+std::string safeName(const std::string&original){std::string s;bool changed=false;for(size_t i=0;i<original.size();++i){unsigned char c=original[i];if(c<32||c>=127||std::string("<>:\"/\\|?*+=,;[]").find(c)!=std::string::npos){s+='_';changed=true;}else s+=c;}while(!s.empty()&&(s[s.size()-1]=='.'||s[s.size()-1]==' ')){s.erase(s.size()-1);changed=true;}if(s.empty()||s=="."||s=="..")s="file",changed=true;if(s.size()>42||changed){std::string ext;size_t dot=s.find_last_of('.');if(dot!=std::string::npos&&dot>0&&s.size()-dot<=9){ext=s.substr(dot);s=s.substr(0,dot);}std::string tag="_"+hashText(original).substr(0,10);size_t max=42-tag.size()-ext.size();if(s.size()>max)s.resize(max);s+=tag+ext;}return s;}
+std::string safeRelative(const std::string&p){std::vector<std::string> c=split(p,'/');std::string out;for(size_t i=0;i<c.size();++i){if(c[i].empty()||c[i]=="."||c[i]=="..")return "";if(!out.empty())out+='\\';out+=safeName(c[i]);}return out;}
+std::string partialName(const std::string&s){return "T3_"+hashText(s)+".part";}
+std::string jobLabel(int s){const char*labels[]={"Queued","Downloading","Paused","Complete","Failed","Canceled"};return s>=0&&s<6?labels[s]:"Unknown";}
+bool validAddress(const std::string&t,std::string&host,int&port){std::string s=t;if(s.compare(0,7,"http://")==0)s.erase(0,7);while(!s.empty()&&s[s.size()-1]=='/')s.erase(s.size()-1);size_t colon=s.find(':');std::string h=s.substr(0,colon);int p=8100;if(colon!=std::string::npos){std::string tail=s.substr(colon+1);if(tail.empty()||tail.find_first_not_of("0123456789")!=std::string::npos)return false;p=atoi(tail.c_str());}std::vector<std::string> a=split(h,'.');if(a.size()!=4||p<1||p>65535)return false;for(size_t i=0;i<4;++i){if(a[i].empty()||a[i].size()>3||a[i].find_first_not_of("0123456789")!=std::string::npos||atoi(a[i].c_str())>255)return false;}host=h;port=p;return true;}
+int Stick::update(int x,int y,unsigned long now){const int enter=19000,release=12500;int dir=0,ax=abs(x),ay=abs(y);if(last&&std::max(ax,ay)<release)last=0;if(std::max(ax,ay)>=enter){if(ax>ay)dir=x<0?3:4;else dir=y>0?1:2;}if(!dir){if(!last)return 0;return 0;}if(dir!=last){last=dir;since=now;next=now+400;return dir;}if((long)(now-next)>=0){next=now+150;return dir;}return 0;}
+bool enterPage(Model& m) {
+ if(!m.sidebarFocus)return false;
+ m.sidebarFocus=false;
+ return true;
+}
+bool navigate(Model& m,int d) {
+ if(m.quitConfirm)return false;
+ if(m.keyboard){
+  if(d==1)m.keyIndex=(m.keyIndex+9)%12;
+  if(d==2)m.keyIndex=(m.keyIndex+3)%12;
+  if(d==3)m.keyIndex=(m.keyIndex/3)*3+(m.keyIndex+2)%3;
+  if(d==4)m.keyIndex=(m.keyIndex/3)*3+(m.keyIndex+1)%3;
+  return false;
+ }
+ if(m.sidebarFocus){
+  if(d==1&&m.tab>0)--m.tab;
+  if(d==2&&m.tab<3)++m.tab;
+  if(d==4)enterPage(m);
+  return false;
+ }
+ if(m.tab==0){
+  if(d==3){if(m.pane==0)m.sidebarFocus=true;else m.pane=0;}
+  if(d==4)m.pane=1;
+  int& index=m.pane?m.localIndex:m.remoteIndex;
+  int count=(int)(m.pane?m.local.size():m.remote.size());
+  if(d==1&&index>0)--index;
+  if(d==2&&index<count-1)++index;
+ }else if(m.tab==1){
+  if(d==3)m.sidebarFocus=true;
+  if(d==1&&m.queueIndex>=0)--m.queueIndex;
+  if(d==2&&m.queueIndex<(int)m.jobs.size()-1)++m.queueIndex;
+ }else if(m.tab==2){
+  if(d==3){if(m.connectionIndex>0)--m.connectionIndex;else m.sidebarFocus=true;}
+  if(d==4&&m.connectionIndex<2)++m.connectionIndex;
+ }else{
+  if(d==3)m.sidebarFocus=true;
+  if(d==1&&m.settingsIndex>0)--m.settingsIndex;
+  if(d==2&&m.settingsIndex<2)++m.settingsIndex;
+  if(m.settingsIndex==0&&d==4){m.accent=(m.accent+1)%4;return true;}
+ }
+ return false;
+}
+
+Model makeFrameModel(const Model&s){
+ Model m;
+ m.host=s.host;m.key="";m.remotePath=s.remotePath;m.localPath=s.localPath;m.destination=s.destination;m.status=s.status;m.serverName=s.serverName;m.localIP=s.localIP;
+ m.port=s.port;m.tab=s.tab;m.pane=s.pane;m.connectionIndex=s.connectionIndex;m.settingsIndex=s.settingsIndex;m.accent=s.accent;
+ m.busy=s.busy;m.paired=s.paired;m.pauseAll=s.pauseAll;m.quitConfirm=s.quitConfirm;m.sidebarFocus=s.sidebarFocus;m.freeBytes=s.freeBytes;
+ m.keyboard=s.keyboard;m.keyIndex=s.keyIndex;m.input=s.input;m.totalJobs=(int)s.jobs.size();m.totalActive=0;
+ for(size_t i=0;i<s.jobs.size();++i)if(s.jobs[i].state==0||s.jobs[i].state==1)++m.totalActive;
+ int start=s.remoteIndex>=8?s.remoteIndex-7:0;
+ for(int i=start;i<(int)s.remote.size()&&i<start+8;++i)m.remote.push_back(s.remote[i]);m.remoteIndex=s.remoteIndex-start;
+ start=s.localIndex>=8?s.localIndex-7:0;
+ for(int i=start;i<(int)s.local.size()&&i<start+8;++i)m.local.push_back(s.local[i]);m.localIndex=s.localIndex-start;
+ start=s.queueIndex>=4?s.queueIndex-3:0;
+ for(int i=start;i<(int)s.jobs.size()&&i<start+4;++i)m.jobs.push_back(s.jobs[i]);m.queueIndex=s.queueIndex-start;
+ return m;
+}
+
+}
