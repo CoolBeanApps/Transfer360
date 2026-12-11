@@ -24,6 +24,8 @@ int main(int argc,char**argv){
  testRoot=argv[1];mkdir(testRoot.c_str(),0700);mkdir((testRoot+"/D").c_str(),0700);mkdir((testRoot+"/H").c_str(),0700);
  InitializeCriticalSection(&modelLock);InitializeCriticalSection(&logLock);
  model.host="127.0.0.1";model.port=atoi(argv[2]);model.key=argv[3];model.paired=true;model.destination="Hdd1:\\Transfers";
+ try{checkUpdates();require(model.updateState==3&&model.updateVersion=="0.2.1-dev.2","native client receives a published update version from its paired companion");}
+ catch(const std::exception&e){std::cerr<<"Update exception: "<<e.what()<<"\n";require(false,"native client receives a published update version from its paired companion");}
  ioWake=CreateEvent(NULL,FALSE,FALSE,NULL);std::thread writer([]{ioWorker(NULL);});
  settingsGate.arm();std::thread save([]{Lock l(modelLock);model.accent=2;saveLocked();});
  require(settingsGate.await(1500),"reached a deliberately stalled settings write");

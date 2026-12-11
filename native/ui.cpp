@@ -14,7 +14,7 @@ static void button(Painter&p,float x,float y,float w,const std::string&name,bool
 void draw(Painter&p,const Model&m,unsigned long tick){unsigned a=accents[m.accent%4];p.box(0,0,1280,720,bg);p.box(0,0,232,720,0xff101721);p.box(231,0,1,720,lineColor);p.text(36,42,"Transfer",28,white);p.text(151,42,"360",28,a);p.text(38,85,"FILES, MEET CONSOLE.",10,muted);
  const char*tabs[]={"Browse files","Transfers","Connection","Settings"};for(int i=0;i<4;++i){float y=156+(float)i*62;if(m.tab==i){if(m.sidebarFocus){p.box(19,y-1,194,50,a,11);p.box(21,y+1,190,46,0xff1c2d37,9);}else p.box(20,y,192,48,0xff1c2d37,10);p.box(20,y+11,3,26,a,1);}icon(p,38,y+9,i==0?0:i==1?2:i==2?3:4,m.tab==i?a:muted);p.text(82,y+13,tabs[i],19,m.tab==i?white:muted,130);}
  int active=0;for(size_t i=0;i<m.jobs.size();++i)if(m.jobs[i].state==0||m.jobs[i].state==1)++active;
- p.box(24,523,184,83,panel,12);p.box(39,542,7,7,m.paired?a:muted,4);p.text(55,536,m.paired?"Server connected":"Ready to connect",13,white,145);p.text(39,566,m.paired?m.host:"Pair once. Transfer freely.",12,muted,156);p.text(35,631,"v0.2 dev",11,muted);p.text(35,652,"Left / LB  open menu",11,muted);
+ p.box(24,523,184,83,panel,12);p.box(39,542,7,7,m.paired?a:muted,4);p.text(55,536,m.paired?"Server connected":"Ready to connect",13,white,145);p.text(39,566,m.paired?m.host:"Pair once. Transfer freely.",12,muted,156);p.text(35,631,"v0.2.1 dev",11,muted);p.text(35,652,"Left / LB  open menu",11,muted);
  p.text(270,39,m.tab==0?"Your files, within reach.":m.tab==1?"On their way.":m.tab==2?"Make the connection.":"Make it yours.",31,white,930);
  p.text(272,85,m.tab==0?"SERVER TO XBOX 360":m.tab==1?"DOWNLOAD QUEUE":m.tab==2?"ZIMAOS COMPANION":"PREFERENCES",11,a,700);
  p.box(1195,42,42,32,panel,10);p.text(1208,47,num((U64)(m.totalActive>=0?m.totalActive:active)),17,a,28);
@@ -41,8 +41,12 @@ void draw(Painter&p,const Model&m,unsigned long tick){unsigned a=accents[m.accen
  }else{
   p.box(271,127,966,475,panel,16);p.text(306,157,"Dark, by default.",27,white);p.text(307,205,"A quiet interface, built for a controller.",17,muted);
   p.text(308,271,"Accent color",19,white);const char*names[]={"Mint","Ocean","Violet","Amber"};for(int i=0;i<4;++i){float x=538+(float)i*160;p.box(x,265,140,45,m.accent==i?accents[i]:lineColor,9);p.box(x+2,267,136,41,panel,7);p.box(x+13,280,12,12,accents[i],6);p.text(x+35,276,names[i],16,white,100);}
-  p.box(306,333,889,1,lineColor);button(p,307,366,385,"Refresh files and storage",!m.sidebarFocus&&m.settingsIndex==1,a);button(p,712,366,482,"Open connection settings",!m.sidebarFocus&&m.settingsIndex==2,a);
-  p.text(308,459,"Debug log",17,white);p.text(538,462,"transfer360.log, beside default.xex",15,muted,650);p.text(308,514,"Transfers keep running while you browse. Exit returns to the system dashboard.",14,muted,880);
+  p.box(306,333,889,1,lineColor);button(p,307,356,385,"Refresh files and storage",!m.sidebarFocus&&m.settingsIndex==1,a);button(p,712,356,482,"Open connection settings",!m.sidebarFocus&&m.settingsIndex==2,a);
+  button(p,307,427,385,"Check for updates",!m.sidebarFocus&&m.settingsIndex==3,a);
+  std::string update=m.updateState==1?"Checking GitHub...":m.updateState==3?"Update available: v"+m.updateVersion:m.updateState==2?"You're up to date":m.updateState==4?"Check failed. Try again.":"Installed: v" TRANSFER360_VERSION;
+  p.text(712,441,update,16,m.updateState==3?a:muted,481);
+  p.text(308,497,"github.com/CoolBeanApps/Transfer360/releases",14,muted,880);
+  p.text(308,553,"Debug log",17,white);p.text(538,555,"transfer360.log, beside default.xex",15,muted,650);
   if(!m.sidebarFocus&&m.settingsIndex==0)p.box(289,270,3,36,a,1);footerHint(p,272,"A","Select / next accent",a);footerHint(p,595,"B","Browse files",a);
  }
  if(!m.status.empty()){p.box(270,628,967,25,bg);p.text(274,632,m.status,12,m.status.find("Error")==0?0xffffa5a5:muted,954);}

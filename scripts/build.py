@@ -25,5 +25,5 @@ rsp=out/'link.rsp';rsp.write_text('\n'.join(subprocess.list2cmdline([str(x)]) fo
 run([xdk/'bin/win32/imagexex.exe','/NOLOGO','/IN:'+win(out/'Transfer360.exe'),'/OUT:'+win(out/'Transfer360-raw.xex')],'imagexex')
 sys.path.insert(0,str(root/'scripts'));from configure_xex import configure
 report=configure(out/'Transfer360-raw.xex',out/'default.xex',title_id=0x54333630)
-report.update(version='0.2.0-dev',console_tested=False,xex_sha256=hashlib.sha256((out/'default.xex').read_bytes()).hexdigest(),source_sha256={x.name:hashlib.sha256(x.read_bytes()).hexdigest() for x in sorted((root/'native').glob('*'))})
+report.update(version='0.2.1-dev.1',console_tested=False,xex_sha256=hashlib.sha256((out/'default.xex').read_bytes()).hexdigest(),source_sha256={x.name:hashlib.sha256(x.read_bytes()).hexdigest() for x in sorted((root/'native').glob('*'))})
 (out/'build.json').write_text(json.dumps(report,indent=2));print('Built '+str(out/'default.xex'))

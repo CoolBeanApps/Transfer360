@@ -1,14 +1,20 @@
-# Transfer360 0.2.0-dev
+# Transfer360 0.2.1-dev.1
 
 A separate Xbox 360 download app with a native dark interface. Browse local shared folders and FTP sources from a ZimaOS companion, choose an Xbox hard-drive or USB folder, and download files or whole folders. This development update adds Google Drive browsing through a phone sign-in, a local bridge and a separately hosted HTTPS OAuth callback. See [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md) for setup and limitations.
 
-**Build status:** `Transfer360-v0.2.0-dev.zip` contains a newly compiled PowerPC `USB/Transfer360/default.xex`, the companion installer, source and native UI previews. The Google integration and UI have host tests; a physical console and real Google sign-in have not been tested. Google Drive remains disabled until an HTTPS OAuth callback and Google client are configured.
+## GitHub update checks
+
+Once paired, the Xbox checks for a newer developer pre-release at startup. You can check again in **Settings → Check for updates**. The Xbox displays the available version; download the versioned Xbox ZIP on a computer from [Transfer360 Releases](https://github.com/CoolBeanApps/Transfer360/releases), close the app, and replace the installed `USB/Transfer360` files. Keep your `transfer360.cfg`, queue file and partial downloads. This build does not install updates automatically.
+
+The ZimaOS companion makes a read-only HTTPS request to GitHub's public releases API. It only accepts a published pre-release with a matching versioned Xbox ZIP and SHA-256 digest. A paired Xbox talks only to its companion, and its pairing key is never sent to GitHub. An official build will check the stable channel instead. Update checks need the new companion and internet access from ZimaOS; if GitHub is unavailable, transfers still work. The companion caches the release list for 15 minutes.
+
+**Build status:** `Transfer360-v0.2.1-dev.1.zip` contains a newly compiled PowerPC `USB/Transfer360/default.xex`, the companion installer, source and native UI previews. The Google integration and UI have host tests; a physical console and real Google sign-in have not been tested. Google Drive remains disabled until an HTTPS OAuth callback and Google client are configured.
 
 ## Previous Xbox update (0.1.2)
 
 1. Restart the console if it is still frozen, and close Transfer360 before copying files.
 2. Merge the **contents of `USB/Transfer360`** into your existing Transfer360 folder and replace the supplied files. Keep `transfer360.cfg`, queue files and existing partial downloads.
-3. Continue using the installed ZimaOS companion for that earlier fix. The new Google Drive feature requires the 0.2.0 development companion and configured callback service.
+3. Continue using the installed ZimaOS companion for that earlier fix. Google Drive and update checking require the new development companion. Google Drive also needs a configured callback service.
 4. Existing unfinished downloads reopen **paused**. Go to **Transfers** and press **A** on one item to resume it. Newly queued downloads still start normally.
 
 The update moves settings, queue and log writes onto a dedicated I/O worker, outside the UI lock. Rendering uses a bounded snapshot outside that lock as well. Payload buffers are allocated on the heap, workers use explicit 256 KiB stacks and lower-priority hardware threads, network waits are cancellable and bounded, and transfer phases are recorded in the debug log.
