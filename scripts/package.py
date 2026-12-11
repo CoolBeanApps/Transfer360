@@ -73,7 +73,18 @@ with zipfile.ZipFile(source,'w',zipfile.ZIP_DEFLATED,9) as z:
    if p.is_file() and '__pycache__' not in p.parts:z.write(p,'Transfer360-Source/'+p.relative_to(root).as_posix())
  for name in ['README.md','BUILD.md','LICENSE','VALIDATION.md','GOOGLE-DRIVE.md']:
   z.write(root/name,'Transfer360-Source/'+name)
-compiled=(root/'build/default.xex').is_file() and (root/'build/build.json').is_file()
+has_xex=(root/'build/default.xex').is_file()
+has_metadata=(root/'build/build.json').is_file()
+if has_xex != has_metadata:
+ raise SystemExit('XEX and build metadata must both exist before packaging')
+compiled=has_xex
+if compiled:
+ report=json.loads((root/'build/build.json').read_text())
+ if report.get('version')!='0.2.0-dev' or report.get('xex_sha256')!=hashlib.sha256((root/'build/default.xex').read_bytes()).hexdigest():
+  raise SystemExit('XEX does not match this development build metadata')
+ sources={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((root/'native').glob('*'))}
+ if report.get('source_sha256')!=sources:
+  raise SystemExit('Native source changed since the XDK build; rebuild the XEX')
 package=dist/('Transfer360-v0.2.0-dev.zip' if compiled else 'Transfer360-v0.2.0-dev-bridge-preview.zip')
 with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED,9) as z:
  prefix='Transfer360-v0.2.0-dev/'
