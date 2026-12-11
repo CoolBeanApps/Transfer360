@@ -1,0 +1,19 @@
+# Google Drive sign-in (development build)
+
+Transfer360 uses a phone for Google consent, then the local bridge lists and streams Drive files to the Xbox over the paired LAN connection. The phone opens a local URL from the QR code. Google redirects to a small public HTTPS callback service, which hands credentials to the bridge. File contents never pass through that public service. It is required for sign-in and token refresh; this feature cannot work from the Xbox alone with the full read-only Drive scope.
+
+This implementation is **not configured or deployed by the package**. You need a domain, HTTPS hosting, a Google Cloud OAuth client and access to its consent screen. The development build has only been tested with a local fake Google service. Google may require app verification for the `drive.readonly` scope before general use.
+
+## Configure the callback service
+
+1. Create a Google Cloud project, enable the Google Drive API, configure its OAuth consent screen, and create a **Web application** OAuth client. Add `https://YOUR_DOMAIN/oauth/callback` as an exact authorized redirect URI. If the app is in testing, add your Google account as a test user.
+2. Host `relay/oauth_relay.py` on a server that can reach Google. Put it behind an HTTPS reverse proxy at that domain. The process listens on loopback by default and must not be directly exposed over HTTP.
+3. Set the process environment values `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI=https://YOUR_DOMAIN/oauth/callback`. Run `python3 relay/oauth_relay.py --bind 127.0.0.1 --port 8110`, with the HTTPS proxy forwarding the whole path to port 8110. Keep the client secret out of the ZimaOS YAML and source repository.
+4. Set `TRANSFER360_GOOGLE_RELAY: 'https://YOUR_DOMAIN'` in the ZimaOS app YAML and re-import or restart the companion. That value is blank by default. The bridge must be able to make outbound HTTPS requests to Google and the callback service.
+5. Pair the Xbox with the local bridge. Select **Connection → Google Drive** and scan the QR on a phone on the **same LAN**. Open the local link, choose **Continue with Google**, and approve the read-only scope. The Xbox refreshes its source list after approval. The dashboard also offers a sign-in link.
+
+The callback service receives the OAuth authorization code and briefly holds access and refresh tokens until the local bridge retrieves them with a one-time secret. Later token refreshes also pass through this service, because it owns the Google OAuth client secret. Run a callback service you trust. The bridge stores the tokens in `/DATA/AppData/transfer360/settings.json` with mode `0600` and streams bytes directly from Google. Anyone able to use the unprotected LAN dashboard can pair a console and access the connected Drive account, so use a trusted network or protect access to TCP 8100 at the network boundary. **Remove** beside Google Drive in the dashboard clears the bridge's saved tokens; revoke Transfer360's access in your Google account separately if you want Google to invalidate them.
+
+The browser can browse ordinary Drive folders and download regular files smaller than the Xbox filesystem limit. Google Docs, Sheets and Slides need an export format and are intentionally hidden. Shared drives and shortcuts are not handled. One Google account is saved per local bridge; reconnecting replaces it. A file changed between listing and download is rejected on resume using its Drive version and checksum metadata.
+
+For development, `python3 -m unittest tests.test_google_drive -v` exercises a fake OAuth callback, QR response, source listing, full download, range resume and private token storage without contacting Google. A real account, public HTTPS callback, ZimaOS import and physical Xbox still need end-to-end validation.

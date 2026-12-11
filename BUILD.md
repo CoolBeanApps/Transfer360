@@ -16,7 +16,7 @@ On Linux, use a compatible Windows executable loader and the isolated linker set
 python3 scripts/build.py --xdk /path/to/XDK --wibo /path/to/patched/wibo --linker /path/to/isolated/link.exe
 ```
 
-The delivered executable was built with the same local XDK, patched Wibo and isolated linker available for the preceding Jellyfin360 build. Build output goes to `build/default.xex`; `build/build.json` records its SHA-256 and source hashes. The homebrew title ID is `0x54333630`.
+The 0.2.0 development executable was compiled with the supplied XDK 21256.3, a patched Wibo loader and an isolated linker with the open-source PDB shim. Build output goes to `build/default.xex`; `build/build.json` records its SHA-256 and source hashes. The homebrew title ID is `0x54333630`. This is an unsigned homebrew development executable, not a stock-console signature.
 
 `configure_xex.py` handles the newly generated development executable for unsigned homebrew loading. Its existing source comments identify the public-domain header-layout reference. It does not produce a Microsoft signature.
 
@@ -29,7 +29,7 @@ python3 bridge/bridge.py --data ./state --share ./shared --port 8100
 python3 -m unittest discover -s tests -v
 ```
 
-The integration fixture opens a real local passive FTP server and local HTTP companion. No account, internet FTP server or user library is used by the tests.
+The integration fixture opens a real local passive FTP server and local HTTP companion. The Google contract fixture uses a local fake OAuth callback and Drive API. No account, internet FTP server or user library is used by the tests.
 
 The portable C++ checks and native UI previews can be built with a normal C++ compiler:
 
@@ -60,6 +60,6 @@ After building, rendering previews and updating the validation notes:
 python3 scripts/package.py
 ```
 
-The packaging script needs PyYAML. It embeds the companion in the ZimaOS YAML, verifies the package checksum, creates a source ZIP and assembles the runtime ZIP. It never downloads compiler tools or substitutes another app's XEX.
+The packaging script needs PyYAML. It embeds the companion in the ZimaOS YAML, verifies the package checksum and creates a source ZIP. Without `build/default.xex` and `build/build.json`, it assembles `Transfer360-v0.2.0-dev-bridge-preview.zip` without a console executable. After the XDK build it assembles `Transfer360-v0.2.0-dev.zip` with the new XEX. It never downloads compiler tools or substitutes another app's XEX.
 
 `python3 scripts/check_installer.py` starts the exact embedded server payload in a temporary directory, pairs a client, transfers and resumes real bytes, restarts it, and verifies that the pairing survives. This checks the payload bootstrap outside Docker; it does not validate an actual ZimaOS custom-app import.

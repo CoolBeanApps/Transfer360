@@ -22,7 +22,10 @@ struct Model {
  int port,tab,pane,remoteIndex,localIndex,queueIndex,connectionIndex,settingsIndex,accent;
  bool busy,paired,pauseAll,quitConfirm,sidebarFocus; U64 freeBytes;
  int keyboard,keyIndex,totalJobs,totalActive; std::string input;
- Model():port(8100),tab(2),pane(0),remoteIndex(0),localIndex(0),queueIndex(0),connectionIndex(0),settingsIndex(0),accent(0),busy(false),paired(false),pauseAll(false),quitConfirm(false),sidebarFocus(false),freeBytes(0),keyboard(0),keyIndex(0),totalJobs(-1),totalActive(-1){}
+ std::string googleLink,googleStatus;
+ std::vector<std::string> googleQR;
+ bool googleOverlay;
+ Model():port(8100),tab(2),pane(0),remoteIndex(0),localIndex(0),queueIndex(0),connectionIndex(0),settingsIndex(0),accent(0),busy(false),paired(false),pauseAll(false),quitConfirm(false),sidebarFocus(false),freeBytes(0),keyboard(0),keyIndex(0),totalJobs(-1),totalActive(-1),googleOverlay(false){}
 };
 std::string num(U64 n);
 std::string enc(const std::string& s);

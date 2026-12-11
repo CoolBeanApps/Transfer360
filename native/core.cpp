@@ -42,6 +42,7 @@ bool enterPage(Model& m) {
 }
 bool navigate(Model& m,int d) {
  if(m.quitConfirm)return false;
+ if(m.googleOverlay)return false;
  if(m.keyboard){
   if(d==1)m.keyIndex=(m.keyIndex+9)%12;
   if(d==2)m.keyIndex=(m.keyIndex+3)%12;
@@ -68,7 +69,7 @@ bool navigate(Model& m,int d) {
   if(d==2&&m.queueIndex<(int)m.jobs.size()-1)++m.queueIndex;
  }else if(m.tab==2){
   if(d==3){if(m.connectionIndex>0)--m.connectionIndex;else m.sidebarFocus=true;}
-  if(d==4&&m.connectionIndex<2)++m.connectionIndex;
+  if(d==4&&m.connectionIndex<3)++m.connectionIndex;
  }else{
   if(d==3)m.sidebarFocus=true;
   if(d==1&&m.settingsIndex>0)--m.settingsIndex;
@@ -84,6 +85,7 @@ Model makeFrameModel(const Model&s){
  m.port=s.port;m.tab=s.tab;m.pane=s.pane;m.connectionIndex=s.connectionIndex;m.settingsIndex=s.settingsIndex;m.accent=s.accent;
  m.busy=s.busy;m.paired=s.paired;m.pauseAll=s.pauseAll;m.quitConfirm=s.quitConfirm;m.sidebarFocus=s.sidebarFocus;m.freeBytes=s.freeBytes;
  m.keyboard=s.keyboard;m.keyIndex=s.keyIndex;m.input=s.input;m.totalJobs=(int)s.jobs.size();m.totalActive=0;
+ m.googleOverlay=s.googleOverlay;m.googleLink=s.googleLink;m.googleStatus=s.googleStatus;m.googleQR=s.googleQR;
  for(size_t i=0;i<s.jobs.size();++i)if(s.jobs[i].state==0||s.jobs[i].state==1)++m.totalActive;
  int start=s.remoteIndex>=8?s.remoteIndex-7:0;
  for(int i=start;i<(int)s.remote.size()&&i<start+8;++i)m.remote.push_back(s.remote[i]);m.remoteIndex=s.remoteIndex-start;
