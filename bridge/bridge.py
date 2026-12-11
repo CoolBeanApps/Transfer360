@@ -26,8 +26,9 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from google_drive import GoogleDrive, DriveError
 from qrencoder import QRCode, QRErrorCorrectLevel
+from release_updates import ReleaseChecker, UpdateError
 
-VERSION = '0.2.0-dev'
+VERSION = '0.2.1-dev.1'
 MAX_ITEMS = 10000
 
 
@@ -332,6 +333,7 @@ class Server(http.server.ThreadingHTTPServer):
         self.throttle = {}
         self.rate_lock = threading.Lock()
         self.stream_slots = threading.BoundedSemaphore(4)
+        self.release_checker = ReleaseChecker()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -416,6 +418,11 @@ if(d.status==='error'||d.status==='expired')document.getElementById('status').te
             token = self.headers.get('X-Transfer360-Key', '')
             if not store.authorized(token):
                 return self.respond(401, 'Pair this Xbox from the Connection screen first.')
+            if url.path == '/api/update':
+                try:
+                    return self.respond(200, self.server.release_checker.check(args.get('version', [''])[0]))
+                except UpdateError as exc:
+                    return self.respond(503, str(exc))
             if url.path == '/api/google-qr':
                 if not store.google:
                     return self.respond(503, 'Google Drive sign-in needs a configured HTTPS callback relay.')

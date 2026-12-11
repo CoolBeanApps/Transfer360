@@ -102,6 +102,14 @@ class Tests(unittest.TestCase):
     def test_authorization_and_revoke(self):
         self.assertEqual(self.request('/api/list',{'X-Transfer360-Key':'bad'})[0],401)
         self.post('/dashboard/revoke',{});self.assertEqual(self.request('/api/list')[0],401)
+    def test_update_check_is_paired_and_never_forwards_pairing_key(self):
+        seen=[]
+        def check(version):seen.append(version);return 'available\t0.2.1-dev.2\n'
+        self.server.release_checker.check=check
+        self.assertEqual(self.request('/api/update?version=0.2.1-dev.1',{'X-Transfer360-Key':'bad'})[0],401)
+        status,_,body=self.request('/api/update?version=0.2.1-dev.1')
+        self.assertEqual((status,body),(200,b'available\t0.2.1-dev.2\n'))
+        self.assertEqual(seen,['0.2.1-dev.1'])
     def test_pairing_throttled(self):
         for i in range(8):self.assertEqual(self.request('/api/pair?code=invalid')[0],403)
         self.assertEqual(self.request('/api/pair?code=invalid')[0],429)

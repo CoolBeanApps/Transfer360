@@ -1,5 +1,6 @@
 #ifndef TRANSFER360_CORE_H
 #define TRANSFER360_CORE_H
+#define TRANSFER360_VERSION "0.2.1-dev.1"
 #include <string>
 #include <vector>
 #include <sstream>
@@ -23,9 +24,11 @@ struct Model {
  bool busy,paired,pauseAll,quitConfirm,sidebarFocus; U64 freeBytes;
  int keyboard,keyIndex,totalJobs,totalActive; std::string input;
  std::string googleLink,googleStatus;
+ std::string updateVersion;
+ int updateState; // 0 unchecked, 1 checking, 2 current, 3 available, 4 failed.
  std::vector<std::string> googleQR;
  bool googleOverlay;
- Model():port(8100),tab(2),pane(0),remoteIndex(0),localIndex(0),queueIndex(0),connectionIndex(0),settingsIndex(0),accent(0),busy(false),paired(false),pauseAll(false),quitConfirm(false),sidebarFocus(false),freeBytes(0),keyboard(0),keyIndex(0),totalJobs(-1),totalActive(-1),googleOverlay(false){}
+ Model():port(8100),tab(2),pane(0),remoteIndex(0),localIndex(0),queueIndex(0),connectionIndex(0),settingsIndex(0),accent(0),busy(false),paired(false),pauseAll(false),quitConfirm(false),sidebarFocus(false),freeBytes(0),keyboard(0),keyIndex(0),totalJobs(-1),totalActive(-1),googleOverlay(false),updateState(0){}
 };
 std::string num(U64 n);
 std::string enc(const std::string& s);

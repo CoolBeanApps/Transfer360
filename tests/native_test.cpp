@@ -27,6 +27,9 @@ int main(){
  navigate(menu,3);assert(menu.sidebarFocus);
  menu.tab=3;enterPage(menu);int accent=menu.accent;
  assert(navigate(menu,4)&&menu.accent==(accent+1)%4);
+ navigate(menu,2);navigate(menu,2);navigate(menu,2);assert(menu.settingsIndex==3);
+ navigate(menu,2);assert(menu.settingsIndex==3);
+ navigate(menu,1);assert(menu.settingsIndex==2);
  navigate(menu,3);assert(menu.sidebarFocus&&menu.accent==(accent+1)%4);
  menu.sidebarFocus=false;menu.keyboard=2;menu.keyIndex=0;
  navigate(menu,3);assert(menu.keyIndex==2&&!menu.sidebarFocus);
@@ -38,6 +41,8 @@ int main(){
  assert(frame.remoteIndex==7&&frame.localIndex==7&&frame.queueIndex==3);
  assert(frame.remote[7].name=="Entry 9999"&&frame.jobs[3].name=="Entry 9999");
  assert(frame.totalJobs==10000&&frame.totalActive==10000);
+ large.updateState=3;large.updateVersion="0.2.1-dev.2";frame=makeFrameModel(large);
+ assert(frame.updateState==3&&frame.updateVersion=="0.2.1-dev.2");
  large.queueIndex=-1;frame=makeFrameModel(large);assert(frame.queueIndex==-1&&frame.jobs.size()==4);
  std::cout<<"Native parsing, paths, FATX names, resume identity naming, address validation, stick drift and repeat checks passed.\n";
  std::cout<<"D-pad sidebar access, all four menus, A/Right entry, focus boundaries, accents, keyboard isolation and bounded 10000-item frame snapshots passed.\n";

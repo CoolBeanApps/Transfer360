@@ -32,6 +32,7 @@ def main():
      self.send_response(200);self.send_header('Content-Length',str(len(payload)));self.send_header('ETag',item['etag']);self.send_header('Connection','close');self.end_headers();self.wfile.write(payload[:13711]);self.wfile.flush();self.close_connection=True;return
     return super().do_GET()
   server=bridge.Server(('127.0.0.1',0),store);server.RequestHandlerClass=FaultHandler
+  server.release_checker.check=lambda version: 'available\t0.2.1-dev.2\n' if version==bridge.VERSION else 'current\t'+version+'\n'
   thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
   try:
    command=['g++','-std=c++11','-pthread','-DTRANSFER360_HOST','-I'+str(root/'native'),'-I'+str(root/'tests/runtime'),str(root/'native/core.cpp'),str(root/'tests/runtime/runtime_test.cpp'),'-o',str(root/'build/runtime_test')]

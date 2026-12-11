@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix='transfer360-installer-') as t:
   for i in range(60):
    if p.poll() is not None:raise AssertionError(p.communicate()[1].decode())
    try:
-    status,_,body=get('/health');assert json.loads(body)['version']=='0.2.0-dev';return p
+    status,_,body=get('/health');assert json.loads(body)['version']=='0.2.1-dev.1';return p
    except (OSError,ValueError):time.sleep(.1)
   p.terminate();raise AssertionError('Embedded server did not start')
  def stop(p):p.terminate();p.communicate(timeout=5)
@@ -58,10 +58,10 @@ with tempfile.TemporaryDirectory(prefix='transfer360-installer-') as t:
  finally:
   if process is not None:stop(process)
 compiled=(root/'build/default.xex').is_file() and (root/'build/build.json').is_file()
-package=root/'dist'/('Transfer360-v0.2.0-dev.zip' if compiled else 'Transfer360-v0.2.0-dev-bridge-preview.zip')
+package=root/'dist'/('Transfer360-v0.2.1-dev.1.zip' if compiled else 'Transfer360-v0.2.1-dev.1-bridge-preview.zip')
 with zipfile.ZipFile(package) as z:
  assert z.testzip() is None
- prefix='Transfer360-v0.2.0-dev/'
+ prefix='Transfer360-v0.2.1-dev.1/'
  source=z.read(prefix+'Source/Transfer360-Source.zip')
  with zipfile.ZipFile(io.BytesIO(source)) as src:
   assert src.testzip() is None

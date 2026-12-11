@@ -73,7 +73,7 @@ bool navigate(Model& m,int d) {
  }else{
   if(d==3)m.sidebarFocus=true;
   if(d==1&&m.settingsIndex>0)--m.settingsIndex;
-  if(d==2&&m.settingsIndex<2)++m.settingsIndex;
+  if(d==2&&m.settingsIndex<3)++m.settingsIndex;
   if(m.settingsIndex==0&&d==4){m.accent=(m.accent+1)%4;return true;}
  }
  return false;
@@ -86,6 +86,7 @@ Model makeFrameModel(const Model&s){
  m.busy=s.busy;m.paired=s.paired;m.pauseAll=s.pauseAll;m.quitConfirm=s.quitConfirm;m.sidebarFocus=s.sidebarFocus;m.freeBytes=s.freeBytes;
  m.keyboard=s.keyboard;m.keyIndex=s.keyIndex;m.input=s.input;m.totalJobs=(int)s.jobs.size();m.totalActive=0;
  m.googleOverlay=s.googleOverlay;m.googleLink=s.googleLink;m.googleStatus=s.googleStatus;m.googleQR=s.googleQR;
+ m.updateState=s.updateState;m.updateVersion=s.updateVersion;
  for(size_t i=0;i<s.jobs.size();++i)if(s.jobs[i].state==0||s.jobs[i].state==1)++m.totalActive;
  int start=s.remoteIndex>=8?s.remoteIndex-7:0;
  for(int i=start;i<(int)s.remote.size()&&i<start+8;++i)m.remote.push_back(s.remote[i]);m.remoteIndex=s.remoteIndex-start;
