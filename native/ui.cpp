@@ -14,7 +14,7 @@ static void button(Painter&p,float x,float y,float w,const std::string&name,bool
 void draw(Painter&p,const Model&m,unsigned long tick){unsigned a=accents[m.accent%4];p.box(0,0,1280,720,bg);p.box(0,0,232,720,0xff101721);p.box(231,0,1,720,lineColor);p.text(36,42,"Transfer",28,white);p.text(151,42,"360",28,a);p.text(38,85,"FILES, MEET CONSOLE.",10,muted);
  const char*tabs[]={"Browse files","Transfers","Connection","Settings"};for(int i=0;i<4;++i){float y=156+(float)i*62;if(m.tab==i){if(m.sidebarFocus){p.box(19,y-1,194,50,a,11);p.box(21,y+1,190,46,0xff1c2d37,9);}else p.box(20,y,192,48,0xff1c2d37,10);p.box(20,y+11,3,26,a,1);}icon(p,38,y+9,i==0?0:i==1?2:i==2?3:4,m.tab==i?a:muted);p.text(82,y+13,tabs[i],19,m.tab==i?white:muted,130);}
  int active=0;for(size_t i=0;i<m.jobs.size();++i)if(m.jobs[i].state==0||m.jobs[i].state==1)++active;
- p.box(24,523,184,83,panel,12);p.box(39,542,7,7,m.paired?a:muted,4);p.text(55,536,m.paired?"Server connected":"Ready to connect",13,white,145);p.text(39,566,m.paired?m.host:"Pair once. Transfer freely.",12,muted,156);p.text(35,631,"v0.1.2",11,muted);p.text(35,652,"Left / LB  open menu",11,muted);
+ p.box(24,523,184,83,panel,12);p.box(39,542,7,7,m.paired?a:muted,4);p.text(55,536,m.paired?"Server connected":"Ready to connect",13,white,145);p.text(39,566,m.paired?m.host:"Pair once. Transfer freely.",12,muted,156);p.text(35,631,"v0.2 dev",11,muted);p.text(35,652,"Left / LB  open menu",11,muted);
  p.text(270,39,m.tab==0?"Your files, within reach.":m.tab==1?"On their way.":m.tab==2?"Make the connection.":"Make it yours.",31,white,930);
  p.text(272,85,m.tab==0?"SERVER TO XBOX 360":m.tab==1?"DOWNLOAD QUEUE":m.tab==2?"ZIMAOS COMPANION":"PREFERENCES",11,a,700);
  p.box(1195,42,42,32,panel,10);p.text(1208,47,num((U64)(m.totalActive>=0?m.totalActive:active)),17,a,28);
@@ -35,8 +35,8 @@ void draw(Painter&p,const Model&m,unsigned long tick){unsigned a=accents[m.accen
  }else if(m.tab==2){
   p.box(271,127,966,475,panel,16);p.text(306,161,m.paired?"Your console is paired.":"One server. One short code.",27,white,840);p.text(307,210,"Open the Transfer360 tile in ZimaOS. Select your server here,",18,muted,850);p.text(307,240,"then enter the six-digit code shown in its dashboard.",18,muted,850);
   p.box(306,297,889,85,bg,12);icon(p,327,321,3,a);p.text(374,312,m.host.empty()?"No server selected":m.serverName.empty()?"ZimaOS Transfer360":m.serverName,19,white,780);p.text(374,342,m.host.empty()?"Find your server automatically, or enter its IP address.":"http://"+m.host+":"+num((U64)m.port),15,muted,780);
-  button(p,306,411,271,m.busy?"Searching...":"Find on local network",!m.sidebarFocus&&m.connectionIndex==0,a);button(p,592,411,270,"Enter server IP",!m.sidebarFocus&&m.connectionIndex==1,a);button(p,877,411,318,m.paired?"Pair again":"Enter pairing code",!m.sidebarFocus&&m.connectionIndex==2,a);
-  p.text(308,501,"Your FTP logins stay on ZimaOS. This console saves its own connection key.",15,muted,850);p.text(308,543,"No Jellyfin installation required. This app works independently.",14,muted,850);
+  button(p,306,411,207,m.busy?"Searching...":"Find server",!m.sidebarFocus&&m.connectionIndex==0,a);button(p,524,411,207,"Server address",!m.sidebarFocus&&m.connectionIndex==1,a);button(p,742,411,207,m.paired?"Pair again":"Pairing code",!m.sidebarFocus&&m.connectionIndex==2,a);button(p,960,411,235,"Google Drive",!m.sidebarFocus&&m.connectionIndex==3,a);
+  p.text(308,501,"Google Drive uses your local companion. Scan the QR on Xbox to approve access.",15,muted,850);p.text(308,543,"Your Google password stays on Google's site. Files transfer through your bridge.",14,muted,850);
   footerHint(p,272,"A","Select",a);footerHint(p,480,"B","Browse files",a);
  }else{
   p.box(271,127,966,475,panel,16);p.text(306,157,"Dark, by default.",27,white);p.text(307,205,"A quiet interface, built for a controller.",17,muted);
@@ -49,6 +49,18 @@ void draw(Painter&p,const Model&m,unsigned long tick){unsigned a=accents[m.accen
  if(m.busy){float spin=(float)(tick%1200)/1200;for(int i=0;i<6;++i){float v=(float)i/6.0f+spin;float x=1216+cos(v*6.28318f)*11,y=96+sin(v*6.28318f)*11;p.box(x,y,3,3,a,1);}}
  if(m.sidebarFocus){p.box(270,660,967,37,bg);footerHint(p,272,"+","Choose menu",a);footerHint(p,520,"A","Open menu",a);footerHint(p,770,"LB","Return to page",a);}
  if(m.keyboard){p.box(0,0,1280,720,0xe5000000);p.box(419,126,442,480,panel,18);p.text(455,151,m.keyboard==1?"Server IP address":"Six-digit pairing code",24,white,380);p.box(453,208,374,56,bg,9);p.text(470,222,m.input.empty()?"_":m.input,24,a,345);const char*keys="123456789.0:";for(int k=0;k<12;++k){float x=454+(k%3)*127.0f,y=284+(k/3)*56.0f;button(p,x,y,119,std::string(1,keys[k]),k==m.keyIndex,a);}p.text(455,532,"X delete    Y dot    Start done    B cancel",14,muted,375);p.text(455,566,m.keyboard==1?"Example: 192.168.1.20:8100":"Get this code from the ZimaOS dashboard.",12,muted,380);}
+ if(m.googleOverlay){
+  p.box(0,0,1280,720,0xe8000000);p.box(310,70,660,580,panel,18);
+  p.text(350,102,"Connect Google Drive",28,white,580);
+  p.text(350,152,"Scan with a phone on the same local network.",16,muted,580);
+  int n=(int)m.googleQR.size();float unit=n?std::min(8.0f,320.0f/(float)(n+8)):7.0f;
+  float side=(float)(n+8)*unit,ox=640-side/2,oy=210;
+  p.box(ox,oy,side,side,0xffffffff,3);
+  for(int y=0;y<n;++y){const std::string&row=m.googleQR[y];for(int x=0;x<(int)row.size();){if(row[x]!='1'){++x;continue;}int start=x;while(x<(int)row.size()&&row[x]=='1')++x;p.box(ox+(start+4)*unit,oy+(y+4)*unit,(x-start)*unit,unit,0xff101721);}}
+  p.text(352,oy+side+18,m.googleStatus.empty()?"Waiting for Google approval...":m.googleStatus,15,a,570);
+  p.text(352,oy+side+48,m.googleLink,12,muted,570);
+  p.text(352,608,"B  Close       X  Check connection",14,muted,570);
+ }
  if(m.quitConfirm){p.box(0,0,1280,720,0xd9000000);p.box(377,240,526,219,panel,18);p.text(409,272,"Return to the dashboard?",26,white,470);p.text(410,320,"Partial downloads are saved for next time.",17,muted,460);button(p,410,369,216,"A  Exit",true,a);button(p,644,369,216,"B  Stay",false,a);}
 }
 }

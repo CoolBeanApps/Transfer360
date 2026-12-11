@@ -1,12 +1,14 @@
-# Transfer360 0.1.2
+# Transfer360 0.2.0-dev
 
-A separate Xbox 360 download app with a native dark interface. Browse a ZimaOS shared folder or FTP sources, choose an Xbox hard-drive or USB folder, and download files or whole folders. This is an Xbox-client update for download freezes. Continue using your installed ZimaOS companion and its existing shared-folder settings.
+A separate Xbox 360 download app with a native dark interface. Browse local shared folders and FTP sources from a ZimaOS companion, choose an Xbox hard-drive or USB folder, and download files or whole folders. This development update adds Google Drive browsing through a phone sign-in, a local bridge and a separately hosted HTTPS OAuth callback. See [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md) for setup and limitations.
 
-## Upgrade to 0.1.2
+**Build status:** `Transfer360-v0.2.0-dev.zip` contains a newly compiled PowerPC `USB/Transfer360/default.xex`, the companion installer, source and native UI previews. The Google integration and UI have host tests; a physical console and real Google sign-in have not been tested. Google Drive remains disabled until an HTTPS OAuth callback and Google client are configured.
+
+## Previous Xbox update (0.1.2)
 
 1. Restart the console if it is still frozen, and close Transfer360 before copying files.
 2. Merge the **contents of `USB/Transfer360`** into your existing Transfer360 folder and replace the supplied files. Keep `transfer360.cfg`, queue files and existing partial downloads.
-3. Continue using the installed ZimaOS companion. This client uses the same pairing and file-transfer protocol; no YAML re-import or server update is needed for this fix.
+3. Continue using the installed ZimaOS companion for that earlier fix. The new Google Drive feature requires the 0.2.0 development companion and configured callback service.
 4. Existing unfinished downloads reopen **paused**. Go to **Transfers** and press **A** on one item to resume it. Newly queued downloads still start normally.
 
 The update moves settings, queue and log writes onto a dedicated I/O worker, outside the UI lock. Rendering uses a bounded snapshot outside that lock as well. Payload buffers are allocated on the heap, workers use explicit 256 KiB stacks and lower-priority hardware threads, network waits are cancellable and bounded, and transfer phases are recorded in the debug log.
@@ -28,7 +30,7 @@ Use a separate Transfer360 folder. This app is independent of Jellyfin360 and us
 3. Open the Transfer360 tile, or visit `http://YOUR_ZIMAOS_IP:8100`.
 4. Put the files you want to download in **`/DATA/Transfers`** on ZimaOS. Create the folder first if your custom-app importer requires the host folder to exist.
 5. On Xbox, open **Connection → Find on local network**. It also searches automatically on first launch. Select **Enter pairing code** and enter the six-digit code displayed in the dashboard.
-6. If discovery fails, use **Enter server IP** and enter `YOUR_ZIMAOS_IP:8100`, then pair.
+6. If discovery fails, use **Server address** and enter `YOUR_ZIMAOS_IP:8100`, then pair.
 7. Browse files, select a file or folder, and press **RB** to download it. **X** refreshes both file panes and available storage space.
 
 The dashboard has no bridge password. It is intended for a trusted local network; anyone who can open it can add or remove sources and pair or unpair consoles. Pairing codes expire after ten minutes and work once. The Xbox saves its connection key after pairing.
@@ -91,7 +93,7 @@ This release uses the companion for both the local shared folder and FTP/FTPS so
 | A or Right on Accent color | Change Mint, Ocean, Violet or Amber; Left opens the sidebar |
 | Back | Confirm return to the system dashboard |
 
-The built-in numeric keyboard accepts IP addresses and pairing codes without a signed-in Xbox Live profile. **A** types the selected character, **X** deletes, **Y** inserts a dot, **Start** confirms and **B** cancels.
+The current built-in numeric keyboard accepts IPv4 addresses and pairing codes without a signed-in Xbox Live profile. **A** types the selected character, **X** deletes, **Y** inserts a dot, **Start** confirms and **B** cancels. Hostnames and multiple saved server profiles are still pending.
 
 The default destination is `Hdd1:\Transfers`, falling back to USB or app storage when needed. The folder is created on the first download. You can browse an existing folder in the right pane and press Y to use it instead. Existing destination files are never overwritten.
 

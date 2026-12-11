@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the shipped YAML bootstrap outside Docker, using real file bytes."""
 from pathlib import Path
-import hashlib,json,os,socket,subprocess,sys,tempfile,time,urllib.request,zipfile
+import hashlib,io,json,os,socket,subprocess,sys,tempfile,time,urllib.request,zipfile
 import yaml
 root=Path(__file__).resolve().parents[1]
 compose=yaml.safe_load((root/'dist/Transfer360-ZimaOS.yml').read_text())
@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix='transfer360-installer-') as t:
   for i in range(60):
    if p.poll() is not None:raise AssertionError(p.communicate()[1].decode())
    try:
-    status,_,body=get('/health');assert json.loads(body)['version']=='0.1.1';return p
+    status,_,body=get('/health');assert json.loads(body)['version']=='0.2.0-dev';return p
    except (OSError,ValueError):time.sleep(.1)
   p.terminate();raise AssertionError('Embedded server did not start')
  def stop(p):p.terminate();p.communicate(timeout=5)
@@ -53,10 +53,20 @@ with tempfile.TemporaryDirectory(prefix='transfer360-installer-') as t:
   stop(process);process=None
   process=start();_,_,listing=get('/api/list?path=local/folder',key);assert b'payload.bin' in listing
   assert 'password' not in json.loads(get('/dashboard')[2])
+  assert json.loads(get('/dashboard')[2])['google_enabled'] is False
   print('Embedded installer: dashboard, pairing, browse, full 2 MiB transfer, exact resume, an extra shared folder and pairing after restart passed.')
  finally:
   if process is not None:stop(process)
-with zipfile.ZipFile(root/'dist/Transfer360-v0.1.2.zip') as z:
+compiled=(root/'build/default.xex').is_file() and (root/'build/build.json').is_file()
+package=root/'dist'/('Transfer360-v0.2.0-dev.zip' if compiled else 'Transfer360-v0.2.0-dev-bridge-preview.zip')
+with zipfile.ZipFile(package) as z:
  assert z.testzip() is None
- assert z.read('Transfer360-v0.1.2/USB/Transfer360/default.xex')==(root/'build/default.xex').read_bytes()
-print('Runtime ZIP integrity and compiled executable match passed.')
+ prefix='Transfer360-v0.2.0-dev/'
+ source=z.read(prefix+'Source/Transfer360-Source.zip')
+ with zipfile.ZipFile(io.BytesIO(source)) as src:
+  assert src.testzip() is None
+  assert 'Transfer360-Source/relay/oauth_relay.py' in src.namelist()
+ assert 'TRANSFER360_GOOGLE_RELAY' in z.read(prefix+'ZimaOS/Transfer360-ZimaOS.yml').decode()
+ if compiled:assert z.read(prefix+'USB/Transfer360/default.xex')==(root/'build/default.xex').read_bytes()
+ else:assert prefix+'USB/Transfer360/default.xex' not in z.namelist()
+print('Package integrity and compiled executable state passed.')

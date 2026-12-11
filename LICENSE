@@ -21,5 +21,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 The DejaVu font has its separate license in assets/FONT-LICENSE.txt.
+bridge/qrencoder.py is adapted from ReportLab's QR encoder, copyright (c) 2014 Open End AB and the original JavaScript implementation copyright (c) 2009 Kazuhiko Arase, licensed under MIT as stated in that file.
 The development-XEX header layout reference is identified in scripts/configure_xex.py.
 Proprietary SDK tools and libraries are not included in the source archive.

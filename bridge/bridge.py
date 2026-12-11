@@ -5,6 +5,7 @@ import contextlib
 import ftplib
 import hashlib
 import hmac
+import html
 import http.server
 import ipaddress
 import json
@@ -18,11 +19,15 @@ import secrets
 import socket
 import ssl
 import stat
+import sys
 import threading
 import time
 from urllib.parse import parse_qs, quote, unquote, urlsplit
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from google_drive import GoogleDrive, DriveError
+from qrencoder import QRCode, QRErrorCorrectLevel
 
-VERSION = '0.1.1'
+VERSION = '0.2.0-dev'
 MAX_ITEMS = 10000
 
 
@@ -68,7 +73,7 @@ class Store:
             self.local_shares[ident] = {'name': str(item.get('name', alias)).strip()[:80] or alias, 'root': root}
         self.lock = threading.RLock()
         self.file = self.data / 'settings.json'
-        self.settings = {'tokens': [], 'ftp': []}
+        self.settings = {'tokens': [], 'ftp': [], 'google': None}
         if self.file.exists():
             try:
                 saved = json.loads(self.file.read_text())
@@ -80,6 +85,8 @@ class Store:
         self.code = ''
         self.code_until = 0
         self.new_code()
+        relay = os.environ.get('TRANSFER360_GOOGLE_RELAY', '')
+        self.google = GoogleDrive(self, relay) if relay else None
 
     def save(self):
         temp = self.file.with_suffix('.tmp')
@@ -114,10 +121,14 @@ class Store:
 
     def sources(self):
         with self.lock:
-            return [dict(id=ident, name=share['name'], kind='d', path=ident, size=0, source_type='local')
+            entries = [dict(id=ident, name=share['name'], kind='d', path=ident, size=0, source_type='local')
                     for ident, share in self.local_shares.items()] + [
                 dict(id=x['id'], name=x['name'], kind='d', path=x['id'], size=0, source_type='ftp')
                 for x in self.settings['ftp']]
+            if self.google and self.settings.get('google'):
+                entries.append(dict(id='google_drive', name='Google Drive', kind='d', path='google_drive',
+                                    size=0, source_type='google'))
+            return entries
 
     def source(self, ident):
         with self.lock:
@@ -176,6 +187,10 @@ class Store:
         ident, relparts = pathparts[0], pathparts[1:]
         rel = '/'.join(relparts)
         entries = []
+        if ident == 'google_drive':
+            if not self.google:
+                raise DriveError('Google Drive is not configured on this bridge')
+            return self.google.listing(relparts[-1] if relparts else 'root', '/'.join(pathparts))
         if ident in self.local_shares:
             with self.local_fd(rel, True, self.local_shares[ident]['root']) as (fd, _):
                 for name in os.listdir(fd):
@@ -261,7 +276,12 @@ class Store:
         pp = parts(path)
         if len(pp) < 2:
             raise ValueError('Select a file')
-        if pp[0] in self.local_shares:
+        if pp[0] == 'google_drive':
+            if not self.google:
+                raise DriveError('Google Drive is not configured on this bridge')
+            with self.google.file_stream(pp[-1], offset) as stream:
+                yield stream
+        elif pp[0] in self.local_shares:
             with self.local_fd('/'.join(pp[1:]), root=self.local_shares[pp[0]]['root']) as (fd, st):
                 etag = validator('/'.join(pp), st.st_size, '%d:%d:%d' % (st.st_mtime_ns, st.st_dev, st.st_ino))
                 with os.fdopen(os.dup(fd), 'rb') as f:
@@ -358,9 +378,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.respond(200, Path(__file__).with_name('dashboard.html').read_bytes(), 'text/html; charset=utf-8')
             if url.path == '/health':
                 return self.json(200, {'app': 'Transfer360', 'version': VERSION})
+            if url.path.startswith('/connect/'):
+                if not store.google:
+                    return self.respond(404, 'Google Drive sign-in is not configured')
+                suffix = url.path[len('/connect/'):]
+                ticket = suffix.removesuffix('/status') if suffix.endswith('/status') else suffix
+                current = store.google.status(ticket)
+                if suffix.endswith('/status'):
+                    return self.json(200, {'status': current})
+                session = store.google.pending
+                safe_link = html.escape(session['authorize_url'], quote=True)
+                page = '''<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connect Google Drive · Transfer360</title><style>body{background:#0b1017;color:#edf3fa;font:18px system-ui;
+max-width:560px;margin:8vh auto;padding:24px}p{color:#acbdce}a{display:inline-block;background:#63e2c3;color:#09251d;
+padding:15px 20px;border-radius:10px;text-decoration:none;font-weight:700}</style><h1>Connect Google Drive</h1>
+<p>Sign in on Google's site. Your files will download through your local bridge to your Xbox.</p>
+<a href="%s" rel="noreferrer">Continue with Google</a><p id="status">Waiting for approval…</p>
+<script>setInterval(async()=>{try{let r=await fetch(location.pathname+'/status');let d=await r.json();
+if(d.status==='connected')document.getElementById('status').textContent='Connected. Return to your Xbox.';
+if(d.status==='error'||d.status==='expired')document.getElementById('status').textContent='Sign-in failed or expired. Start again on Xbox.';
+}catch(e){}},2500)</script></html>''' % safe_link
+                return self.respond(200, page, 'text/html; charset=utf-8')
             if url.path == '/dashboard':
                 return self.json(200, {'version': VERSION, 'code': store.code if time.monotonic() < store.code_until else '',
-                                      'sources': store.sources(), 'devices': len(store.settings['tokens'])})
+                                      'sources': store.sources(), 'devices': len(store.settings['tokens']),
+                                      'google_enabled': bool(store.google),
+                                      'google_connected': bool(store.settings.get('google'))})
             if url.path == '/api/pair':
                 ip = self.client_address[0]
                 with self.server.rate_lock:
@@ -373,6 +416,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
             token = self.headers.get('X-Transfer360-Key', '')
             if not store.authorized(token):
                 return self.respond(401, 'Pair this Xbox from the Connection screen first.')
+            if url.path == '/api/google-qr':
+                if not store.google:
+                    return self.respond(503, 'Google Drive sign-in needs a configured HTTPS callback relay.')
+                host = self.headers.get('Host', '')
+                if not re.fullmatch(r'[A-Za-z0-9.-]+:[0-9]{1,5}', host):
+                    return self.respond(400, 'Invalid local server address')
+                session = store.google.start()
+                link = 'http://' + host + '/connect/' + session['ticket']
+                qr = QRCode(None, QRErrorCorrectLevel.M)
+                qr.addData(link)
+                qr.make()
+                n = qr.getModuleCount()
+                if n > 65:
+                    return self.respond(500, 'QR link is too long')
+                matrix = ''.join(''.join('1' if qr.isDark(y, x) else '0' for x in range(n))+'\n' for y in range(n))
+                return self.respond(200, link+'\n'+matrix)
+            if url.path == '/api/google-status':
+                if not store.google or not store.google.pending:
+                    return self.respond(200, 'idle')
+                return self.respond(200, store.google.status(store.google.pending['ticket']))
             if url.path == '/api/list':
                 return self.respond(200, wire(store.listing(path)))
             if url.path == '/api/manifest':
@@ -450,6 +513,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.json(200, {'code': store.new_code()})
             if path == '/dashboard/ftp':
                 return self.json(200, {'id': store.add_ftp(obj)})
+            if path == '/dashboard/google/start':
+                if not store.google:
+                    return self.respond(503, 'Set TRANSFER360_GOOGLE_RELAY to enable Google Drive sign-in')
+                session = store.google.start()
+                return self.json(200, {'authorize_url': session['authorize_url']})
+            if path == '/dashboard/google/remove':
+                with store.lock:
+                    store.settings['google'] = None
+                    store.save()
+                return self.json(200, {'ok': True})
             if path == '/dashboard/remove':
                 with store.lock:
                     store.settings['ftp'] = [s for s in store.settings['ftp'] if s['id'] != obj.get('id')]
