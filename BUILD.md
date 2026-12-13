@@ -16,7 +16,7 @@ On Linux, use a compatible Windows executable loader and the isolated linker set
 python3 scripts/build.py --xdk /path/to/XDK --wibo /path/to/patched/wibo --linker /path/to/isolated/link.exe
 ```
 
-The 0.2.1 development executable was compiled with the supplied XDK 21256.3, a patched Wibo loader and an isolated linker with the open-source PDB shim. Build output goes to `build/default.xex`; `build/build.json` records its SHA-256 and source hashes. The homebrew title ID is `0x54333630`. This is an unsigned homebrew development executable, not a stock-console signature.
+The current development executables use the supplied XDK 21256.3 compiler and the Linux OXDK backend described below. The Windows and isolated-linker routes remain available. Build output goes to `build/default.xex` and `build/updater.xex`; `build/build.json` records its SHA-256 and source hashes. The homebrew title ID is `0x54333630`. This is an unsigned homebrew development executable, not a stock-console signature.
 
 `configure_xex.py` handles the newly generated development executable for unsigned homebrew loading. Its existing source comments identify the public-domain header-layout reference. It does not produce a Microsoft signature.
 
@@ -34,13 +34,14 @@ The integration fixture opens a real local passive FTP server and local HTTP com
 The portable C++ checks and native UI previews can be built with a normal C++ compiler:
 
 ```text
-g++ -std=c++11 -DTRANSFER360_HOST -Inative native/core.cpp tests/native_test.cpp -o build/native_test
+g++ -std=c++11 -DTRANSFER360_HOST -Inative native/core.cpp native/xbbm.cpp native/qrcodegen.cpp tests/native_test.cpp -o build/native_test
 ./build/native_test
-g++ -std=c++11 -DTRANSFER360_HOST -Inative native/core.cpp native/ui.cpp tests/preview.cpp -o build/preview
+g++ -std=c++11 -DTRANSFER360_HOST -Inative native/core.cpp native/xbbm.cpp native/qrcodegen.cpp native/ui.cpp tests/preview.cpp -o build/preview
+python3 scripts/assets.py
 python3 scripts/render_preview.py
 ```
 
-The asset and preview scripts need Pillow and DejaVu Sans. `scripts/assets.py` regenerates the bundled bitmap font and width table. The native renderer batches geometry and multiplies both RGB and alpha in its own shader, with a solid dark clear color.
+The asset and preview scripts need Pillow and DejaVu Sans. `scripts/assets.py` regenerates 13 native bitmap font sizes, integer advances and the matching host-preview metadata. Run it before rendering previews. The preview uses those exact bitmap pixels, with no vector-font substitution. The native renderer batches geometry and multiplies both RGB and alpha in its own shader, with a solid dark clear color.
 
 ## Native transfer and freeze regression checks
 
@@ -54,12 +55,30 @@ The host test excludes the Xbox GPU and platform thread launcher. It does not em
 
 ## Packaging
 
+Regenerate the offline support QR with `python3 scripts/support_assets.py` whenever the version changes. The SDK compiler builds six translation units, including the shared XBBM presentation/input module and MIT-licensed Nayuki QR encoder. It links both the app and separate installer. The optional Linux backend below uses OXDK360 to translate the compiler's Xenon COFF objects and XDK libraries, link with its Xenon LLVM build, and produce the XEX with `cxex`. It keeps the SDK compiler ABI for both application and libraries and runs OXDK's structural checks after setting this project's title ID and socket flags. It does not skip unsupported relocations in application objects.
+
+```text
+python3 scripts/build.py --xdk /path/to/XDK --wibo /path/to/wibo --oxdk /path/to/OXDK --llvm /path/to/Browser360-Xenon-Clang22-Linux-x64
+```
+
+The 0.2.3 development package uses this backend with OXDK commit `b175c2c16446f0af33b75cb49a7140d6a2cab3b5`. Its XEX structure checks pass; execution on a console remains unverified. No SDK, compiler, or debug-server binaries are included in the release.
+
 After building, rendering previews and updating the validation notes:
 
 ```text
 python3 scripts/package.py
 ```
 
-The packaging script needs PyYAML. It embeds the companion in the ZimaOS YAML, verifies the package checksum and creates a source ZIP. Without `build/default.xex` and `build/build.json`, it assembles `Transfer360-v0.2.1-dev.1-bridge-preview.zip` without a console executable. After the XDK build it assembles `Transfer360-v0.2.1-dev.1.zip` with the new XEX. It never downloads compiler tools or substitutes another app's XEX.
+The packaging script needs PyYAML. It embeds the companion in the ZimaOS YAML, verifies the package checksum and creates a source ZIP. Without `build/default.xex` and `build/build.json`, it assembles `Transfer360-v0.2.3-dev.1-bridge-preview.zip` without a console executable. After the XDK build it assembles `Transfer360-v0.2.3-dev.1.zip` with the new XEX. It never downloads compiler tools or substitutes another app's XEX.
 
 `python3 scripts/check_installer.py` starts the exact embedded server payload in a temporary directory, pairs a client, transfers and resumes real bytes, restarts it, and verifies that the pairing survives. This checks the payload bootstrap outside Docker; it does not validate an actual ZimaOS custom-app import.
+
+## Update installation regression checks
+
+```text
+g++ -std=c++11 -DTRANSFER360_HOST -Inative native/core.cpp native/xbbm.cpp native/qrcodegen.cpp tests/update_install_test.cpp -o build/update_install_test
+mkdir -p build/install-test
+build/update_install_test build/install-test
+```
+
+These tests use the real native install/recovery implementation and filesystem adapter with temporary host files. They verify SHA-256 against known vectors, fail each replacement, terminate a process after each replacement, recover from the journal, and check that pairing/queue files remain unchanged. The native runtime integration also exercises report creation and a verified update download against the real companion with local remote-service fixtures. No test submits a real bug report or publishes a release.

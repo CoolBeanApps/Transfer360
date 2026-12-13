@@ -1,0 +1,10 @@
+/build/
+/dist/
+__pycache__/
+*.py[cod]
+/state/
+/data/
+transfer360.cfg*
+transfer360-queue.txt
+*.log
+NONE.xdb

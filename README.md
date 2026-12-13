@@ -1,25 +1,35 @@
-# Transfer360 0.2.1-dev.1
+# Transfer360 0.2.3-dev.1
 
-A separate Xbox 360 download app with a native dark interface. Browse local shared folders and FTP sources from a ZimaOS companion, choose an Xbox hard-drive or USB folder, and download files or whole folders. This development update adds Google Drive browsing through a phone sign-in, a local bridge and a separately hosted HTTPS OAuth callback. See [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md) for setup and limitations.
+A separate Xbox 360 download app with a native dark interface. Browse local shared folders and FTP sources from a ZimaOS companion, choose an Xbox hard-drive or USB folder, and download files or whole folders. This development update improves readability and navigation and introduces the reusable Xbox Big Bean Module (XBBM). Google Drive browsing continues to use phone sign-in, a local bridge and a separately hosted HTTPS OAuth callback. See [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md) for setup and limitations.
 
-## GitHub update checks
+## XBBM: Xbox Big Bean Module
 
-Once paired, the Xbox checks for a newer developer pre-release at startup. You can check again in **Settings → Check for updates**. The Xbox displays the available version; download the versioned Xbox ZIP on a computer from [Transfer360 Releases](https://github.com/CoolBeanApps/Transfer360/releases), close the app, and replace the installed `USB/Transfer360` files. Keep your `transfer360.cfg`, queue file and partial downloads. This build does not install updates automatically.
+This update makes Connection the first sidebar page, removes the tiny brand tagline and uses larger, native-size bitmap text. Settings is one vertical list. Select an appearance color with Left/Right and press A to apply it; Left stays within the color picker. B or LB returns to the sidebar. The connection page explains that **Find my ZimaOS server** searches your local network for the Transfer360 companion, and that the pairing code comes from its dashboard.
 
-The ZimaOS companion makes a read-only HTTPS request to GitHub's public releases API. It only accepts a published pre-release with a matching versioned Xbox ZIP and SHA-256 digest. A paired Xbox talks only to its companion, and its pairing key is never sent to GitHub. An official build will check the stable channel instead. Update checks need the new companion and internet access from ZimaOS; if GitHub is unavailable, transfers still work. The companion caches the release list for 15 minutes.
+XBBM provides the shared update and private bug-report screens. Its panel geometry and report flow follow Jellyfin360, configured for **CoolBeanApps/Transfer360**. See [XBBM.md](XBBM.md) for the reusable module and transport contract.
 
-**Build status:** `Transfer360-v0.2.1-dev.1.zip` contains a newly compiled PowerPC `USB/Transfer360/default.xex`, the companion installer, source and native UI previews. The Google integration and UI have host tests; a physical console and real Google sign-in have not been tested. Google Drive remains disabled until an HTTPS OAuth callback and Google client are configured.
+Copy both `default.xex` and `updater.xex`, plus the supplied `assets`, into the app folder. Keep existing configuration, queues and downloads. Import the included updated ZimaOS YAML once to enable the new companion endpoints. Earlier packages need this installation by file copy.
 
-## Previous Xbox update (0.1.2)
+In **Settings → Application updates**, choose **Developer** for prereleases or **Official** for stable releases, then **Check for updates**. Release notes and a compatible previous-version list appear in the same window. Automatic checks can be switched on or off; they never install without confirmation. A channel switch can offer an older release from that channel, and the confirmation shows both installed and selected versions.
 
-1. Restart the console if it is still frozen, and close Transfer360 before copying files.
-2. Merge the **contents of `USB/Transfer360`** into your existing Transfer360 folder and replace the supplied files. Keep `transfer360.cfg`, queue files and existing partial downloads.
-3. Continue using the installed ZimaOS companion for that earlier fix. Google Drive and update checking require the new development companion. Google Drive also needs a configured callback service.
-4. Existing unfinished downloads reopen **paused**. Go to **Transfers** and press **A** on one item to resume it. Newly queued downloads still start normally.
+Select **Download and install** and confirm. The companion downloads the versioned ZIP from `CoolBeanApps/Transfer360` over HTTPS and verifies GitHub's SHA-256 asset digest. The Xbox verifies the six app files again, pauses transfers, saves state and starts the separate installer. Use **Cancel download** or B during preparation to stop without changing installed files. After preparation, the installer backs up the app, replaces the allowlisted files and reopens Transfer360. Unfinished transfers reopen paused. Keep the console powered on during installation.
 
-The update moves settings, queue and log writes onto a dedicated I/O worker, outside the UI lock. Rendering uses a bounded snapshot outside that lock as well. Payload buffers are allocated on the heap, workers use explicit 256 KiB stacks and lower-priority hardware threads, network waits are cancellable and bounded, and transfer phases are recorded in the debug log.
+Only the two executables and four supplied asset files can be replaced. Pairing, source credentials, configuration, queues and downloads remain outside the install list. The helper attempts rollback after a failed install. Opening Transfer360 after an interrupted install starts recovery; `install.xex` in the same folder can also be launched from your dashboard. Backups remain in `update-backup`. Host recovery tests pass; physical Xbox verification is still required.
 
-A stalled disk driver can still delay a storage operation; this change keeps that work out of the app's UI lock. Actual Xbox file-driver, GPU and Guide behavior require a console test. If it still locks up, send `transfer360.log` from beside `default.xex` after restarting.
+Only published compatible packages with SHA-256 digests are shown. Older versions without the separate installer are excluded. Metadata is cached for 15 minutes. The companion needs internet access; the Xbox needs free space beside the app. Xbox updates do not update the companion container; import its new YAML separately.
+
+In **Settings → Report a bug**, the private QR appears immediately, before any diagnostic upload. Scan it and describe the issue on your phone. The screen separately shows whether the phone description and Xbox diagnostic TXT have arrived. They can be submitted in either order. Select **Include app summary** and **Include safe log events**, then explicitly select **Send Xbox diagnostics**. Summary means anonymous uptime, transfer counts, menu/update state and free space. Safe events are a fixed list of event names, never raw log lines. Once sending begins, selections and diagnostic bytes stay fixed for retries.
+
+Reports go to the existing private Cool Bean Apps website inbox and need no GitHub account. Credentials, addresses, filenames and paths are excluded. The QR uses the same `/bug-report/` link and `/api/bug-reports/{id}/upload.txt` TXT receiver as Jellyfin360. The private report ID joins the phone and Xbox parts; the link expires 24 hours after the first submission. The QR works without pairing; sending diagnostics and checking status use the paired companion. X refreshes report status manually, and it also polls while open. Close and reopen after completion or expiry to make a new report.
+
+**Build status:** this package contains newly compiled PowerPC app and installer executables, the updated companion, source and native-font UI previews. Physical Xbox launch, GPU rendering, phone scanning, a live website submission and a live install remain untested. Google Drive still requires a configured HTTPS OAuth callback.
+
+## Update an existing installation
+
+1. Close Transfer360 before copying files.
+2. Merge the contents of `USB/Transfer360` into the existing app folder and replace the supplied files. Keep `transfer360.cfg`, queue files and partial downloads.
+3. Import the updated companion YAML, preserving volume mappings, extra shares and any configured Google relay URL.
+4. Existing unfinished downloads reopen paused. In Transfers, press A on an item to resume it. Newly queued downloads start normally.
 
 ## Install the Xbox app
 
@@ -35,8 +45,8 @@ Use a separate Transfer360 folder. This app is independent of Jellyfin360 and us
 2. Import the entire `ZimaOS/Transfer360-ZimaOS.yml` file and install it.
 3. Open the Transfer360 tile, or visit `http://YOUR_ZIMAOS_IP:8100`.
 4. Put the files you want to download in **`/DATA/Transfers`** on ZimaOS. Create the folder first if your custom-app importer requires the host folder to exist.
-5. On Xbox, open **Connection → Find on local network**. It also searches automatically on first launch. Select **Enter pairing code** and enter the six-digit code displayed in the dashboard.
-6. If discovery fails, use **Server address** and enter `YOUR_ZIMAOS_IP:8100`, then pair.
+5. On Xbox, open **Connection → Find my ZimaOS server**. It also searches automatically on first launch. Select **Enter pairing code** and enter the six-digit code displayed in the dashboard.
+6. If discovery fails, use **Enter server address** and enter `YOUR_ZIMAOS_IP:8100`, then pair.
 7. Browse files, select a file or folder, and press **RB** to download it. **X** refreshes both file panes and available storage space.
 
 The dashboard has no bridge password. It is intended for a trusted local network; anyone who can open it can add or remove sources and pair or unpair consoles. Pairing codes expire after ten minutes and work once. The Xbox saves its connection key after pairing.
@@ -83,7 +93,7 @@ This release uses the companion for both the local shared folder and FTP/FTPS so
 | Control | Action |
 |---|---|
 | Left from the server pane, or LB | Focus the sidebar menu; LB also returns to the current page |
-| Up / down in the sidebar | Select Browse, Transfers, Connection or Settings |
+| Up / down in the sidebar | Select Connection, Browse files, Transfers or Settings |
 | A or Right in the sidebar | Open the selected page |
 | D-pad or left stick | Move selection; deliberate stick movement with a dead zone and repeat delay |
 | Left / right in Browse | Move between the sidebar, server pane and Xbox pane |
@@ -96,7 +106,12 @@ This release uses the companion for both the local shared folder and FTP/FTPS so
 | X in Transfers | Cancel the selected transfer |
 | Y in Transfers | Remove completed and canceled entries from the queue |
 | Start in Transfers | Pause or resume the whole queue |
-| A or Right on Accent color | Change Mint, Ocean, Violet or Amber; Left opens the sidebar |
+| Left / right on appearance colors | Highlight Mint, Ocean, Violet or Amber |
+| A on appearance colors | Apply the highlighted color |
+| B in Connection or Settings | Return to the sidebar |
+| Up / down in XBBM updates | Follow the visible vertical buttons |
+| D-pad in XBBM reports | Move around the visible 2 × 2 button grid |
+| B during update download | Cancel preparation; installed app stays intact |
 | Back | Confirm return to the system dashboard |
 
 The current built-in numeric keyboard accepts IPv4 addresses and pairing codes without a signed-in Xbox Live profile. **A** types the selected character, **X** deletes, **Y** inserts a dot, **Start** confirms and **B** cancels. Hostnames and multiple saved server profiles are still pending.
@@ -118,8 +133,8 @@ The default destination is `Hdd1:\Transfers`, falling back to USB or app storage
 
 Xbox files, beside `default.xex`:
 
-- `transfer360.log` and `transfer360.old.log`: network, storage and completion/failure messages. Upload these when reporting a problem.
-- `transfer360.cfg` and `.backup`: saved server, pairing key, destination and accent.
+- `transfer360.log` and `transfer360.old.log`: network, storage and completion/failure messages. These remain local; XBBM sends only selected anonymous counters and fixed event names.
+- `transfer360.cfg` and `.backup`: saved server, pairing key, destination, accent and XBBM update preferences.
 - `transfer360-queue.txt` and `.backup`: saved queue and recovery copy. These contain connection keys; use the log files when sharing diagnostics.
 
 ZimaOS files:

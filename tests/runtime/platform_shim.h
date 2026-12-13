@@ -20,6 +20,8 @@
 #include <sys/statvfs.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/random.h>
+#include <ctime>
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <sys/ioctl.h>
@@ -39,6 +41,9 @@ typedef int32_t LONG;typedef int BOOL;typedef unsigned char BYTE;
 #define FILE_SHARE_READ 1
 #define GENERIC_WRITE 0x40000000
 #define OPEN_ALWAYS 4
+#define CREATE_ALWAYS 2
+#define MOVEFILE_REPLACE_EXISTING 1
+#define MOVEFILE_WRITE_THROUGH 8
 #define FILE_BEGIN 0
 #define GetFileExInfoStandard 0
 #define ERROR_ALREADY_EXISTS EEXIST
@@ -52,6 +57,9 @@ typedef int32_t LONG;typedef int BOOL;typedef unsigned char BYTE;
 #define INFINITE 0xffffffffu
 #define ZeroMemory(p,n) memset(p,0,n)
 typedef int SOCKET;
+struct SYSTEMTIME{WORD wYear,wMonth,wDayOfWeek,wDay,wHour,wMinute,wSecond,wMilliseconds;};
+inline int XNetRandom(BYTE*data,DWORD size){return getrandom(data,size,0)==(ssize_t)size?0:-1;}
+inline void GetSystemTime(SYSTEMTIME*out){std::time_t now=std::time(NULL);std::tm utc;gmtime_r(&now,&utc);out->wYear=utc.tm_year+1900;out->wMonth=utc.tm_mon+1;out->wDay=utc.tm_mday;}
 struct CRITICAL_SECTION {std::recursive_timed_mutex mutex;};
 inline void InitializeCriticalSection(CRITICAL_SECTION*){}
 inline void EnterCriticalSection(CRITICAL_SECTION*p){p->mutex.lock();}
@@ -100,9 +108,10 @@ inline DWORD GetFileAttributes(const char*p){struct stat s;if(stat(hostPath(p).c
 inline BOOL CreateDirectory(const char*p,void*){return mkdir(hostPath(p).c_str(),0700)==0;}
 inline BOOL DeleteFile(const char*p){return unlink(hostPath(p).c_str())==0;}
 inline BOOL MoveFile(const char*a,const char*b){struct stat st;if(!stat(hostPath(b).c_str(),&st)){errno=EEXIST;return FALSE;}return rename(hostPath(a).c_str(),hostPath(b).c_str())==0;}
+inline BOOL MoveFileEx(const char*a,const char*b,DWORD){return rename(hostPath(a).c_str(),hostPath(b).c_str())==0;}
 inline BOOL GetFileAttributesEx(const char*p,int,WIN32_FILE_ATTRIBUTE_DATA*out){struct stat s;if(stat(hostPath(p).c_str(),&s))return FALSE;out->dwFileAttributes=S_ISDIR(s.st_mode)?FILE_ATTRIBUTE_DIRECTORY:FILE_ATTRIBUTE_NORMAL;out->nFileSizeHigh=(uint64_t)s.st_size>>32;out->nFileSizeLow=(DWORD)s.st_size;return TRUE;}
 inline BOOL GetDiskFreeSpaceEx(const char*p,ULARGE_INTEGER*a,ULARGE_INTEGER*t,ULARGE_INTEGER*f){struct statvfs s;if(statvfs(hostPath(p).c_str(),&s))return FALSE;a->QuadPart=(uint64_t)s.f_bavail*s.f_frsize;t->QuadPart=(uint64_t)s.f_blocks*s.f_frsize;f->QuadPart=(uint64_t)s.f_bfree*s.f_frsize;return TRUE;}
-inline HANDLE CreateFile(const char*p,DWORD,DWORD,void*,DWORD,DWORD,void*){int fd=open(hostPath(p).c_str(),O_WRONLY|O_CREAT,0600);if(fd<0)return INVALID_HANDLE_VALUE;auto*h=new TestHandle;h->fd=fd;return h;}
+inline HANDLE CreateFile(const char*p,DWORD,DWORD,void*,DWORD disposition,DWORD,void*){int fd=open(hostPath(p).c_str(),O_WRONLY|O_CREAT|(disposition==CREATE_ALWAYS?O_TRUNC:0),0600);if(fd<0)return INVALID_HANDLE_VALUE;auto*h=new TestHandle;h->fd=fd;return h;}
 inline BOOL SetFilePointerEx(HANDLE h,LARGE_INTEGER p,void*,DWORD){return lseek(h->fd,p.QuadPart,SEEK_SET)>=0;}
 inline BOOL WriteFile(HANDLE h,const void*b,DWORD n,DWORD*written,void*){writeGate.block();ssize_t out=write(h->fd,b,n);*written=out<0?0:(DWORD)out;return out>=0;}
 inline BOOL FlushFileBuffers(HANDLE h){return fsync(h->fd)==0;}
@@ -113,4 +122,12 @@ inline BOOL FindClose(HANDLE h){return CloseHandle(h);}
 inline HANDLE CreateEvent(void*,BOOL manual,BOOL initial,const char*){auto*h=new TestHandle;h->kind=1;h->manual=manual;h->signal=initial;return h;}
 inline BOOL SetEvent(HANDLE h){if(!h)return FALSE;std::lock_guard<std::mutex>l(h->m);h->signal=true;h->cv.notify_all();return TRUE;}
 inline DWORD WaitForSingleObject(HANDLE h,DWORD ms){std::unique_lock<std::mutex>l(h->m);bool out=h->cv.wait_for(l,std::chrono::milliseconds(ms),[h]{return h->signal;});if(out&&!h->manual)h->signal=false;return out?WAIT_OBJECT_0:WAIT_TIMEOUT;}
+
+// Standard XInput button masks, used by the real controller action handler.
+enum {XINPUT_GAMEPAD_DPAD_UP=0x0001,XINPUT_GAMEPAD_DPAD_DOWN=0x0002,
+ XINPUT_GAMEPAD_DPAD_LEFT=0x0004,XINPUT_GAMEPAD_DPAD_RIGHT=0x0008,
+ XINPUT_GAMEPAD_START=0x0010,XINPUT_GAMEPAD_BACK=0x0020,
+ XINPUT_GAMEPAD_LEFT_SHOULDER=0x0100,XINPUT_GAMEPAD_RIGHT_SHOULDER=0x0200,
+ XINPUT_GAMEPAD_A=0x1000,XINPUT_GAMEPAD_B=0x2000,XINPUT_GAMEPAD_X=0x4000,XINPUT_GAMEPAD_Y=0x8000};
+
 #endif

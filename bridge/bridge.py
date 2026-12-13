@@ -27,8 +27,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from google_drive import GoogleDrive, DriveError
 from qrencoder import QRCode, QRErrorCorrectLevel
 from release_updates import ReleaseChecker, UpdateError
+from bug_reports import Reporter, ReportError
+from release_installer import ReleaseInstaller
+from xbbm import release_wire, ReportAdapter
 
-VERSION = '0.2.1-dev.1'
+VERSION = '0.2.3-dev.1'
 MAX_ITEMS = 10000
 
 
@@ -334,6 +337,9 @@ class Server(http.server.ThreadingHTTPServer):
         self.rate_lock = threading.Lock()
         self.stream_slots = threading.BoundedSemaphore(4)
         self.release_checker = ReleaseChecker()
+        self.reporter = Reporter()
+        self.installer = ReleaseInstaller(self.release_checker)
+        self.xbbm_reports = ReportAdapter(self.reporter)
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -418,6 +424,24 @@ if(d.status==='error'||d.status==='expired')document.getElementById('status').te
             token = self.headers.get('X-Transfer360-Key', '')
             if not store.authorized(token):
                 return self.respond(401, 'Pair this Xbox from the Connection screen first.')
+            if url.path == '/api/xbbm/releases':
+                try:
+                    return self.respond(200, release_wire(self.server.release_checker, args.get('version', [''])[0], args.get('channel', ['developer'])[0]))
+                except UpdateError as exc:
+                    return self.respond(503, str(exc))
+            if url.path == '/api/xbbm/report/status':
+                try:
+                    return self.respond(200, self.server.xbbm_reports.status(args.get('id', [''])[0]))
+                except ReportError as exc:
+                    return self.respond(503, str(exc))
+            if url.path == '/api/report/status':
+                try:
+                    return self.respond(200, self.server.reporter.status(token, args.get('id', [''])[0]))
+                except ReportError as exc:
+                    return self.respond(503, str(exc))
+            if url.path == '/api/update/file':
+                return self.respond(200, self.server.installer.file(args.get('version', [''])[0],
+                                    args.get('path', [''])[0]), 'application/octet-stream')
             if url.path == '/api/update':
                 try:
                     return self.respond(200, self.server.release_checker.check(args.get('version', [''])[0]))
@@ -506,6 +530,48 @@ if(d.status==='error'||d.status==='expired')document.getElementById('status').te
     def do_POST(self):
         try:
             self.check_origin()
+            if urlsplit(self.path).path == '/api/xbbm/report/upload':
+                key = self.headers.get('X-Transfer360-Key', '')
+                if not self.server.store.authorized(key):
+                    return self.respond(401, 'Pair the companion before sending diagnostics.')
+                size = int(self.headers.get('Content-Length', '0'))
+                if self.headers.get('Content-Type') != 'application/json' or not 1 <= size <= 4096 or self.headers.get('Transfer-Encoding'):
+                    return self.respond(400, 'Invalid report request')
+                try:
+                    return self.respond(200, self.server.xbbm_reports.upload(key, json.loads(self.rfile.read(size))))
+                except ReportError as exc:
+                    return self.respond(503, str(exc))
+            if urlsplit(self.path).path == '/api/update/prepare':
+                if not self.server.store.authorized(self.headers.get('X-Transfer360-Key', '')):
+                    return self.respond(401, 'Pair this Xbox before downloading an update.')
+                size = int(self.headers.get('Content-Length', '0'))
+                if self.headers.get('Content-Type') != 'application/json' or not 1 <= size <= 512 or self.headers.get('Transfer-Encoding'):
+                    return self.respond(400, 'Invalid update request')
+                obj = json.loads(self.rfile.read(size))
+                if not isinstance(obj, dict) or set(obj) not in ({'installed', 'target'}, {'installed', 'target', 'channel', 'previous'}):
+                    return self.respond(400, 'Invalid update fields')
+                if 'previous' in obj and type(obj['previous']) is not bool:
+                    return self.respond(400, 'Invalid previous-version selection')
+                try:
+                    if 'channel' in obj:
+                        return self.respond(200, self.server.installer.prepare(obj['installed'], obj['target'], obj['channel'], obj['previous']))
+                    return self.respond(200, self.server.installer.prepare(obj['installed'], obj['target']))
+                except UpdateError as exc:
+                    return self.respond(503, str(exc))
+            if urlsplit(self.path).path == '/api/report/start':
+                token = self.headers.get('X-Transfer360-Key', '')
+                if not self.server.store.authorized(token):
+                    return self.respond(401, 'Pair this Xbox before creating a report.')
+                if self.headers.get('Content-Type') != 'application/json':
+                    return self.respond(415, 'JSON diagnostic counters required')
+                size = int(self.headers.get('Content-Length', '0'))
+                if not 1 <= size <= 4096 or self.headers.get('Transfer-Encoding'):
+                    return self.respond(413, 'Invalid report size')
+                obj = json.loads(self.rfile.read(size))
+                try:
+                    return self.respond(200, self.server.reporter.start(token, obj))
+                except ReportError as exc:
+                    return self.respond(503, str(exc))
             if self.headers.get('X-Transfer360-Dashboard') != '1':
                 raise PermissionError('Dashboard request header missing')
             if 'application/json' not in self.headers.get('Content-Type', ''):

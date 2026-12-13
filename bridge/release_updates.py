@@ -6,7 +6,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = '0.2.1-dev.1'
+VERSION = '0.2.3-dev.1'
 REPOSITORY = 'CoolBeanApps/Transfer360'
 RELEASES = 'https://api.github.com/repos/' + REPOSITORY + '/releases?per_page=100'
 DOWNLOADS = 'https://github.com/' + REPOSITORY + '/releases/download/'

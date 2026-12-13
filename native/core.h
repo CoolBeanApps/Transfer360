@@ -1,6 +1,7 @@
 #ifndef TRANSFER360_CORE_H
 #define TRANSFER360_CORE_H
-#define TRANSFER360_VERSION "0.2.1-dev.1"
+#define TRANSFER360_VERSION "0.2.3-dev.1"
+#include "xbbm.h"
 #include <string>
 #include <vector>
 #include <sstream>
@@ -21,14 +22,24 @@ struct Model {
  std::string host,key,remotePath,localPath,destination,status,serverName,localIP;
  std::vector<Entry> remote,local; std::vector<Job> jobs;
  int port,tab,pane,remoteIndex,localIndex,queueIndex,connectionIndex,settingsIndex,accent;
+ int colorFocus;
+ XBBM::State xbbm;
  bool busy,paired,pauseAll,quitConfirm,sidebarFocus; U64 freeBytes;
  int keyboard,keyIndex,totalJobs,totalActive; std::string input;
  std::string googleLink,googleStatus;
  std::string updateVersion;
+ std::string updateProgress;
+ int updateDialog;
  int updateState; // 0 unchecked, 1 checking, 2 current, 3 available, 4 failed.
  std::vector<std::string> googleQR;
  bool googleOverlay;
- Model():port(8100),tab(2),pane(0),remoteIndex(0),localIndex(0),queueIndex(0),connectionIndex(0),settingsIndex(0),accent(0),busy(false),paired(false),pauseAll(false),quitConfirm(false),sidebarFocus(false),freeBytes(0),keyboard(0),keyIndex(0),totalJobs(-1),totalActive(-1),googleOverlay(false),updateState(0){}
+ std::string reportId,reportLink,reportNonce;
+ std::string reportDate;
+ std::string reportUpload;
+ bool reportPhoneSaved,reportTxtSaved;
+ std::vector<std::string> reportQR;
+ int reportState; // 0 closed, 1 confirm, 2 sending, 3 waiting, 4 complete, 5 failed, 6 expired.
+ Model():port(8100),tab(2),pane(0),remoteIndex(0),localIndex(0),queueIndex(0),connectionIndex(0),settingsIndex(0),accent(0),colorFocus(0),busy(false),paired(false),pauseAll(false),quitConfirm(false),sidebarFocus(false),freeBytes(0),keyboard(0),keyIndex(0),totalJobs(-1),totalActive(-1),googleOverlay(false),updateState(0),reportState(0),updateDialog(0),reportPhoneSaved(false),reportTxtSaved(false){xbbm.channel=std::string(TRANSFER360_VERSION).find('-')==std::string::npos?0:1;}
 };
 std::string num(U64 n);
 std::string enc(const std::string& s);
@@ -45,6 +56,9 @@ bool validAddress(const std::string& text,std::string& host,int& port);
 // Directions: 1 up, 2 down, 3 left, 4 right. Returns true when preferences change.
 bool navigate(Model& model,int direction);
 bool enterPage(Model& model);
+bool applyAccent(Model& model);
+int sidebarPosition(int tab);
+int sidebarTab(int position);
 struct Stick { int last; unsigned long since,next; Stick():last(0),since(0),next(0){} int update(int x,int y,unsigned long now); };
 struct Painter {
  virtual ~Painter(){};

@@ -1,33 +1,41 @@
-import json,subprocess,sys
+"""Render native draw calls with the exact on-console bitmap glyphs."""
+import json,subprocess,math
 from pathlib import Path
-from PIL import Image,ImageDraw,ImageFont
+from PIL import Image,ImageDraw
 root=Path(__file__).resolve().parents[1]
 (root/'dist').mkdir(exist_ok=True)
-sys.path.insert(0,str(root/'bridge'))
-from qrencoder import QRCode,QRErrorCorrectLevel
-fontpath='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
-for tab,name in [(0,'browse'),(1,'transfers'),(2,'connection'),(3,'settings'),(1,'menu'),(2,'google-qr')]:
- args=[str(root/'build/preview'),str(tab)]+(['sidebar'] if name=='menu' else ['google'] if name=='google-qr' else [])
- data=None
- if name=='google-qr':
-  qr=QRCode(None,QRErrorCorrectLevel.M);qr.addData('http://192.168.1.42:8100/connect/demo');qr.make()
-  n=qr.getModuleCount();data='\n'.join(''.join('1' if qr.isDark(y,x) else '0' for x in range(n)) for y in range(n))+'\n'
- calls=json.loads(subprocess.check_output(args,input=data.encode() if data else None))
- image=Image.new('RGBA',(1280,720),'#0b1017')
+layout=json.loads((root/'build/font-layout.json').read_text())
+atlas=Image.open(root/'assets/font.png').convert('RGBA')
+scenes=[(0,'browse',''),(1,'transfers',''),(2,'connection',''),(3,'settings',''),(1,'menu','sidebar'),(2,'google-qr','google'),(3,'report-qr','report'),(3,'xbbm-updates','updates'),(3,'xbbm-history','history'),(3,'update-confirm','update-confirm')]
+clipped=[]
+for tab,name,flag in scenes:
+ args=[str(root/'build/preview'),str(tab)]+([flag] if flag else [])
+ calls=json.loads(subprocess.check_output(args));image=Image.new('RGBA',(1280,720),'#0b131c')
  for c in calls:
   if c[0]=='end':continue
   kind=c[0];overlay=Image.new('RGBA',image.size);draw=ImageDraw.Draw(overlay)
-  color=c[5] if kind in ('box','line') else c[5]
-  rgba=((color>>16)&255,(color>>8)&255,color&255,(color>>24)&255)
+  color=c[5];rgba=((color>>16)&255,(color>>8)&255,color&255,(color>>24)&255)
   if kind=='box':
    _,x,y,w,h,_,radius=c
-   if w>0 and h>0:draw.rounded_rectangle((x,y,x+w,y+h),radius=max(0,min(radius,w/2,h/2)),fill=rgba)
-  elif kind=='line':_,x,y,x2,y2,_,width=c;draw.line((x,y,x2,y2),fill=rgba,width=max(1,int(width)))
+   if w>0 and h>0:draw.rounded_rectangle((x,y,x+w-1,y+h-1),radius=max(0,min(radius,w/2,h/2)),fill=rgba)
+  elif kind=='line':
+   _,x,y,x2,y2,_,width=c;draw.line((x,y,x2,y2),fill=rgba,width=max(1,int(width)))
   else:
    _,x,y,text,size,_,width=c
-   font=ImageFont.truetype(fontpath,max(1,round(size)))
-   while text and draw.textlength(text,font=font)>width:text=text[:-1]
-   draw.text((x,y-6*size/28+31*size/28),text,font=font,fill=rgba,anchor='ls')
+   bank=min(layout['banks'],key=lambda bank:abs(bank['size']-size));start=x=math.floor(x+.5);y=math.floor(y+.5)
+   rendered=''
+   for ch in text:
+    if not 32<=ord(ch)<127:ch='?'
+    gx,gy,gw,gh,left,top,advance=bank['glyphs'][ord(ch)-32]
+    if x+advance-start>width:
+     clipped.append(dict(scene=name,text=text,visible=rendered,width=width));break
+    if ch!=' ':
+     glyph=Image.new('RGBA',(gw,gh),rgba);alpha=atlas.crop((gx,gy,gx+gw,gy+gh)).getchannel('A')
+     if rgba[3]!=255:alpha=alpha.point(lambda a:a*rgba[3]//255)
+     glyph.putalpha(alpha);overlay.alpha_composite(glyph,(x+left,y+top))
+    rendered+=ch;x+=advance
   image=Image.alpha_composite(image,overlay)
  image.convert('RGB').save(root/'dist'/f'Transfer360-{name}.png')
-print('Rendered all pages, focused sidebar and Google QR overlay from native UI draw calls.')
+(root/'build/preview-clipping.json').write_text(json.dumps(clipped,indent=2))
+print('Rendered 10 native screens with the shipped font atlas. Clipped strings:',len(clipped))
+for c in clipped:print(c['scene']+': '+c['text']+' -> '+c['visible'])

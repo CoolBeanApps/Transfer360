@@ -113,6 +113,34 @@ class Tests(unittest.TestCase):
     def test_pairing_throttled(self):
         for i in range(8):self.assertEqual(self.request('/api/pair?code=invalid')[0],403)
         self.assertEqual(self.request('/api/pair?code=invalid')[0],429)
+    def test_report_start_and_status_use_existing_receiver_without_credentials(self):
+        seen=[]
+        def receiver(url, **kwargs):
+            seen.append((url,kwargs))
+            ident=url.split('/api/bug-reports/')[1].split('/')[0]
+            return dict(reportId=ident,txtSaved=True,detailsSaved=not kwargs)
+        self.server.reporter.request=receiver
+        from bug_reports import COUNTERS
+        obj=dict(version=bridge.VERSION,request_id='123',counters={x:0 for x in COUNTERS})
+        headers={'Content-Type':'application/json'}
+        self.assertEqual(self.request('/api/report/start',{**headers,'X-Transfer360-Key':'bad'},json.dumps(obj),'POST')[0],401)
+        status,_,wire=self.request('/api/report/start',headers,json.dumps(obj),'POST')
+        self.assertEqual(status,200)
+        ident=wire.decode().splitlines()[0]
+        self.assertEqual(self.request('/api/report/status?id='+ident)[2],b'complete')
+        self.assertNotIn(self.token,repr(seen))
+        obj['key']='do not upload';self.assertEqual(self.request('/api/report/start',headers,json.dumps(obj),'POST')[0],400)
+    def test_update_preparation_requires_pairing_and_file_is_bounded(self):
+        seen=[]
+        self.server.installer.prepare=lambda installed,target: seen.append((installed,target)) or 'verified manifest'
+        obj=json.dumps(dict(installed=bridge.VERSION,target='0.3.0-dev.1'))
+        headers={'Content-Type':'application/json'}
+        self.assertEqual(self.request('/api/update/prepare',{**headers,'X-Transfer360-Key':'bad'},obj,'POST')[0],401)
+        self.assertEqual(self.request('/api/update/prepare',headers,obj,'POST')[2],b'verified manifest')
+        self.assertEqual(seen,[(bridge.VERSION,'0.3.0-dev.1')])
+        self.server.installer.version='0.3.0-dev.1';self.server.installer.files={'default.xex':b'XEX2verified'}
+        self.assertEqual(self.request('/api/update/file?version=0.3.0-dev.1&path=default.xex')[2],b'XEX2verified')
+        self.assertEqual(self.request('/api/update/file?version=0.3.0-dev.1&path=../settings.json')[0],404)
     def test_folder_and_percent_encoded_names(self):
         s,_,b=self.request('/api/list?path=local/folder');self.assertEqual(s,200);self.assertIn(b'a%20file.bin',b)
         self.assertEqual(self.store.listing('local')[0]['kind'],'d')

@@ -12,25 +12,37 @@ int main(){
  std::string host;int port;assert(validAddress("http://192.168.1.30:8100/",host,port)&&host=="192.168.1.30"&&port==8100);assert(!validAddress("999.1.1.1",host,port));assert(!validAddress("192.168.1.1:0",host,port));assert(!validAddress("192.168.1.1:81evil",host,port));
  Stick s;for(unsigned long t=0;t<3000;t+=20)assert(s.update(13000,-10000,t)==0);assert(s.update(24000,1000,3000)==4);assert(s.update(24000,1000,3100)==0);assert(s.update(24000,1000,3400)==4);assert(s.update(24000,1000,3410)==0);assert(s.update(0,0,3500)==0);assert(s.update(24000,0,3510)==4);
  assert(parent("local/folder/file")=="local/folder");assert(parent("Hdd1:\\folder",'\\')=="Hdd1:");
- // Walk the same D-pad route a console user takes from the browser to every menu.
- Model menu;menu.tab=0;menu.pane=1;
- navigate(menu,3);assert(menu.pane==0&&!menu.sidebarFocus);
- navigate(menu,3);assert(menu.sidebarFocus&&menu.tab==0);
- for(int tab=1;tab<4;++tab){
-  navigate(menu,2);assert(menu.tab==tab&&menu.sidebarFocus);
-  assert(enterPage(menu)&&!menu.sidebarFocus);
-  navigate(menu,3);assert(menu.sidebarFocus&&menu.tab==tab);
- }
- navigate(menu,2);assert(menu.tab==3);navigate(menu,1);assert(menu.tab==2);
- navigate(menu,4);assert(!menu.sidebarFocus);assert(!enterPage(menu));
- menu.connectionIndex=2;navigate(menu,3);navigate(menu,3);assert(!menu.sidebarFocus);
+ // Traverse the visible sidebar in its displayed order.
+ Model menu;assert(menu.tab==2);menu.sidebarFocus=true;
+ const int order[]={2,0,1,3};
+ for(int i=0;i<4;++i){assert(menu.tab==order[i]&&sidebarPosition(menu.tab)==i);if(i<3)navigate(menu,2);}
+ navigate(menu,2);assert(menu.tab==3);navigate(menu,1);assert(menu.tab==1);navigate(menu,1);assert(menu.tab==0);navigate(menu,1);assert(menu.tab==2);navigate(menu,1);assert(menu.tab==2);
+ navigate(menu,4);assert(!menu.sidebarFocus&&!enterPage(menu));
+ // Connection is a spatial grid: down stays in the same column.
+ navigate(menu,2);assert(menu.connectionIndex==2);navigate(menu,4);assert(menu.connectionIndex==3);
+ navigate(menu,1);assert(menu.connectionIndex==1);navigate(menu,3);assert(menu.connectionIndex==0&&!menu.sidebarFocus);
  navigate(menu,3);assert(menu.sidebarFocus);
  menu.tab=3;enterPage(menu);int accent=menu.accent;
- assert(navigate(menu,4)&&menu.accent==(accent+1)%4);
- navigate(menu,2);navigate(menu,2);navigate(menu,2);assert(menu.settingsIndex==3);
- navigate(menu,2);assert(menu.settingsIndex==3);
- navigate(menu,1);assert(menu.settingsIndex==2);
- navigate(menu,3);assert(menu.sidebarFocus&&menu.accent==(accent+1)%4);
+ for(int i=1;i<4;++i){navigate(menu,4);assert(menu.colorFocus==i&&menu.accent==accent&&!menu.sidebarFocus);}
+ navigate(menu,4);assert(menu.colorFocus==3);assert(applyAccent(menu)&&menu.accent==3);
+ for(int i=2;i>=0;--i){navigate(menu,3);assert(menu.colorFocus==i&&menu.accent==3&&!menu.sidebarFocus);}
+ navigate(menu,3);assert(!menu.sidebarFocus&&menu.colorFocus==0&&menu.accent==3);applyAccent(menu);assert(menu.accent==0);
+ // Appearance, refresh, connection, updates, report are all vertical rows.
+ for(int row=1;row<=4;++row){navigate(menu,2);assert(menu.settingsIndex==row);}
+ navigate(menu,2);assert(menu.settingsIndex==4);navigate(menu,1);assert(menu.settingsIndex==3);
+ navigate(menu,3);assert(menu.sidebarFocus);
+ // Modal controls consume input and follow the visible row / grid positions.
+ menu.sidebarFocus=false;menu.xbbm.page=XBBM::Updates;menu.xbbm.focus=0;
+ for(int row=1;row<=6;++row){navigate(menu,2);assert(menu.xbbm.focus==row&&menu.settingsIndex==3&&!menu.sidebarFocus);}
+ assert(XBBM::activate(menu.xbbm)==XBBM::CloseModule);
+ menu.xbbm.focus=3;bool automatic=menu.xbbm.automatic;assert(XBBM::activate(menu.xbbm)==XBBM::AutomaticChanged&&menu.xbbm.automatic!=automatic);
+ menu.xbbm.working=true;menu.xbbm.focus=1;assert(XBBM::activate(menu.xbbm)==XBBM::NoAction);menu.xbbm.focus=5;assert(XBBM::activate(menu.xbbm)==XBBM::CancelDownload);
+ menu.xbbm.working=false;menu.xbbm.page=XBBM::Report;menu.xbbm.focus=3;
+ navigate(menu,1);assert(menu.xbbm.focus==1);navigate(menu,3);assert(menu.xbbm.focus==0);navigate(menu,2);assert(menu.xbbm.focus==2);navigate(menu,4);assert(menu.xbbm.focus==3);
+ menu.xbbm.focus=0;assert(XBBM::activate(menu.xbbm)==XBBM::SummaryChanged&&!menu.xbbm.summary);menu.xbbm.frozen=true;assert(XBBM::activate(menu.xbbm)==XBBM::NoAction);
+ menu.xbbm.page=XBBM::History;menu.xbbm.focus=0;assert(XBBM::activate(menu.xbbm)==XBBM::CloseModule);
+ XBBM::Release release;release.version="0.2.2-dev.1";menu.xbbm.history.push_back(release);assert(XBBM::activate(menu.xbbm)==XBBM::PreviousSelected);navigate(menu,2);assert(XBBM::activate(menu.xbbm)==XBBM::CloseModule);
+ menu.xbbm.page=XBBM::Closed;
  menu.sidebarFocus=false;menu.keyboard=2;menu.keyIndex=0;
  navigate(menu,3);assert(menu.keyIndex==2&&!menu.sidebarFocus);
  menu.keyboard=0;menu.quitConfirm=true;navigate(menu,3);assert(!menu.sidebarFocus);
@@ -43,7 +55,10 @@ int main(){
  assert(frame.totalJobs==10000&&frame.totalActive==10000);
  large.updateState=3;large.updateVersion="0.2.1-dev.2";frame=makeFrameModel(large);
  assert(frame.updateState==3&&frame.updateVersion=="0.2.1-dev.2");
+ large.reportState=3;large.reportId=std::string(32,'a');large.reportQR.push_back("101");large.updateDialog=2;large.updateProgress="Downloading...";frame=makeFrameModel(large);
+ assert(frame.reportId==large.reportId&&frame.reportQR==large.reportQR&&frame.updateDialog==2&&frame.updateProgress==large.updateProgress);
+ int prior=large.settingsIndex;large.tab=3;navigate(large,2);assert(large.settingsIndex==prior);
  large.queueIndex=-1;frame=makeFrameModel(large);assert(frame.queueIndex==-1&&frame.jobs.size()==4);
  std::cout<<"Native parsing, paths, FATX names, resume identity naming, address validation, stick drift and repeat checks passed.\n";
- std::cout<<"D-pad sidebar access, all four menus, A/Right entry, focus boundaries, accents, keyboard isolation and bounded 10000-item frame snapshots passed.\n";
+ std::cout<<"D-pad sidebar access, all four menus, A/Right entry, visual Settings order, confirm-to-apply colors, XBBM controls, keyboard isolation and bounded 10000-item frame snapshots passed.\n";
 }

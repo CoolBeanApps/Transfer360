@@ -40,7 +40,12 @@ bool enterPage(Model& m) {
  m.sidebarFocus=false;
  return true;
 }
+bool applyAccent(Model&m){if(m.tab!=3||m.settingsIndex!=0||m.sidebarFocus)return false;bool changed=m.accent!=m.colorFocus;m.accent=m.colorFocus;return changed;}
+int sidebarTab(int position){const int order[]={2,0,1,3};return order[std::max(0,std::min(3,position))];}
+int sidebarPosition(int tab){for(int i=0;i<4;++i)if(sidebarTab(i)==tab)return i;return 0;}
 bool navigate(Model& m,int d) {
+ if(m.xbbm.page&&m.updateDialog!=1&&m.updateDialog!=4){XBBM::navigate(m.xbbm,d);return false;}
+ if(m.updateDialog)return false;
  if(m.quitConfirm)return false;
  if(m.googleOverlay)return false;
  if(m.keyboard){
@@ -51,8 +56,9 @@ bool navigate(Model& m,int d) {
   return false;
  }
  if(m.sidebarFocus){
-  if(d==1&&m.tab>0)--m.tab;
-  if(d==2&&m.tab<3)++m.tab;
+  int pos=sidebarPosition(m.tab);
+  if(d==1&&pos>0)m.tab=sidebarTab(pos-1);
+  if(d==2&&pos<3)m.tab=sidebarTab(pos+1);
   if(d==4)enterPage(m);
   return false;
  }
@@ -68,13 +74,15 @@ bool navigate(Model& m,int d) {
   if(d==1&&m.queueIndex>=0)--m.queueIndex;
   if(d==2&&m.queueIndex<(int)m.jobs.size()-1)++m.queueIndex;
  }else if(m.tab==2){
-  if(d==3){if(m.connectionIndex>0)--m.connectionIndex;else m.sidebarFocus=true;}
-  if(d==4&&m.connectionIndex<3)++m.connectionIndex;
+  if(d==1&&m.connectionIndex>=2)m.connectionIndex-=2;
+  if(d==2&&m.connectionIndex<2)m.connectionIndex+=2;
+  if(d==3){if(m.connectionIndex%2)--m.connectionIndex;else m.sidebarFocus=true;}
+  if(d==4&&m.connectionIndex%2==0)++m.connectionIndex;
  }else{
-  if(d==3)m.sidebarFocus=true;
+  if(d==3){if(m.settingsIndex==0)m.colorFocus=std::max(0,m.colorFocus-1);else m.sidebarFocus=true;}
   if(d==1&&m.settingsIndex>0)--m.settingsIndex;
-  if(d==2&&m.settingsIndex<3)++m.settingsIndex;
-  if(m.settingsIndex==0&&d==4){m.accent=(m.accent+1)%4;return true;}
+  if(d==2&&m.settingsIndex<4)++m.settingsIndex;
+  if(m.settingsIndex==0&&d==4)m.colorFocus=std::min(3,m.colorFocus+1);
  }
  return false;
 }
@@ -87,6 +95,9 @@ Model makeFrameModel(const Model&s){
  m.keyboard=s.keyboard;m.keyIndex=s.keyIndex;m.input=s.input;m.totalJobs=(int)s.jobs.size();m.totalActive=0;
  m.googleOverlay=s.googleOverlay;m.googleLink=s.googleLink;m.googleStatus=s.googleStatus;m.googleQR=s.googleQR;
  m.updateState=s.updateState;m.updateVersion=s.updateVersion;
+ m.updateDialog=s.updateDialog;m.updateProgress=s.updateProgress;
+ m.reportState=s.reportState;m.reportId=s.reportId;m.reportLink=s.reportLink;m.reportQR=s.reportQR;
+ m.colorFocus=s.colorFocus;m.xbbm=s.xbbm;m.reportDate=s.reportDate;m.reportPhoneSaved=s.reportPhoneSaved;m.reportTxtSaved=s.reportTxtSaved;
  for(size_t i=0;i<s.jobs.size();++i)if(s.jobs[i].state==0||s.jobs[i].state==1)++m.totalActive;
  int start=s.remoteIndex>=8?s.remoteIndex-7:0;
  for(int i=start;i<(int)s.remote.size()&&i<start+8;++i)m.remote.push_back(s.remote[i]);m.remoteIndex=s.remoteIndex-start;
