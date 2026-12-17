@@ -1,6 +1,5 @@
 // Transfer360 adapter. XBBM's layout/state/QR code is independent of this transport.
 static const XBBM::Config xbbmConfig("Transfer360",TRANSFER360_VERSION,"CoolBeanApps/Transfer360","https://coolbeanapps.lol");
-static bool bbmVersion(const std::string&s){return !s.empty()&&s.size()<=64&&s.find_first_not_of("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.-")==std::string::npos;}
 static void openXbbmReport(){
  Model before;{Lock l(modelLock);before=model;}
  if(!before.reportId.empty()&&before.reportState!=4&&before.reportState!=6){Lock l(modelLock);model.xbbm.page=XBBM::Report;model.xbbm.focus=3;model.reportState=3;return;}
@@ -33,14 +32,4 @@ static void sendXbbmReport(){
   body+="]}";{Lock l(modelLock);model.reportUpload=body;model.xbbm.frozen=true;}
  }
  Http h;h.open(m.host,m.port,"/api/xbbm/report/upload",m.key,0,"","POST",body);applyXbbmReceipt(h.body(256),m.reportId);
-}
-static void checkXbbmUpdates(){
- Model m;{Lock l(modelLock);m=model;model.updateState=1;model.updateProgress="";}
- if(!m.paired)throw std::runtime_error("Pair the companion before checking GitHub");
- std::string channel=m.xbbm.channel?"developer":"official";Http h;h.open(m.host,m.port,"/api/xbbm/releases?version=" TRANSFER360_VERSION "&channel="+channel,m.key);
- std::vector<std::string>rows=split(h.body(65536),'\n');if(rows.size()<3||rows.size()>16)throw std::runtime_error("Invalid XBBM release catalog");
- std::vector<std::string>head=split(rows[0],'\t');if(head.size()!=4||head[0]!="XBBM1"||head[1]!=channel||(head[2]!="available"&&head[2]!="current")||(head[2]=="available"&&!bbmVersion(head[3])))throw std::runtime_error("Invalid XBBM release metadata");
- std::string notes;std::vector<XBBM::Release>history;
- for(size_t i=1;i<rows.size();++i){std::vector<std::string>v=split(rows[i],'\t');if(v.size()==2&&v[0]=="notes")notes=dec(v[1]);else if(v.size()==3&&v[0]=="release"&&bbmVersion(v[1])){XBBM::Release r;r.version=v[1];r.notes=dec(v[2]);history.push_back(r);}else if(!rows[i].empty())throw std::runtime_error("Invalid XBBM history response");}
- {Lock l(modelLock);if(model.xbbm.channel!=m.xbbm.channel)return;model.updateState=head[2]=="available"?3:2;model.updateVersion=head[3];model.xbbm.notes=notes;model.xbbm.history=history;model.xbbm.previous=false;model.status=head[2]=="available"?"A GitHub update is available in XBBM.":"No newer compatible release in this channel.";}
 }

@@ -49,19 +49,19 @@ The asset and preview scripts need Pillow and DejaVu Sans. `scripts/assets.py` r
 python3 tests/run_native_runtime.py
 ```
 
-This compiles the actual networking, persistence, queue and download functions from `native/main.cpp` against small POSIX adapters for the platform APIs. It runs those functions against the real Python companion with temporary Xbox-style drives, actual file bytes and injected storage/network stalls. It checks that UI snapshots/navigation stay accessible while settings or payload writes are blocked, downloads finish with identical bytes, a truncated transfer resumes correctly, cancellation and deadlines stop stalled reads, and restart recovery leaves pending transfers paused.
+This compiles the actual networking, persistence, queue and download functions from `native/main.cpp` against small POSIX adapters for the platform APIs. It runs those functions against the Python companion and a separate local HTTPS fixture for GitHub, with temporary Xbox-style drives, actual file bytes and injected storage/network stalls. OpenSSL generates a temporary test certificate. The native TLS client checks that certificate and exercises the same redirect, catalog, download and extraction paths as the Xbox build. It checks that UI snapshots/navigation stay accessible while settings or payload writes are blocked, downloads finish with identical bytes, a truncated transfer resumes correctly, cancellation and deadlines stop stalled reads, and restart recovery leaves pending transfers paused.
 
 The host test excludes the Xbox GPU and platform thread launcher. It does not emulate the Xbox file driver, system Guide or PowerPC scheduler. It requires a POSIX host, a C++11 compiler and Python 3.12. The SDK build separately validates compilation and linking of those platform-specific paths.
 
 ## Packaging
 
-Regenerate the offline support QR with `python3 scripts/support_assets.py` whenever the version changes. The SDK compiler builds six translation units, including the shared XBBM presentation/input module and MIT-licensed Nayuki QR encoder. It links both the app and separate installer. The optional Linux backend below uses OXDK360 to translate the compiler's Xenon COFF objects and XDK libraries, link with its Xenon LLVM build, and produce the XEX with `cxex`. It keeps the SDK compiler ABI for both application and libraries and runs OXDK's structural checks after setting this project's title ID and socket flags. It does not skip unsupported relocations in application objects.
+Regenerate the offline support QR with `python3 scripts/support_assets.py` whenever the version changes. The SDK compiler builds the app and separate installer. The app also compiles the bundled Mbed TLS client and Mark Adler's puff DEFLATE decoder. The optional Linux backend below uses OXDK360 to translate the compiler's Xenon COFF objects and XDK libraries, link with its Xenon LLVM build, and produce the XEX with `cxex`. It keeps the SDK compiler ABI for both application and libraries and runs OXDK's structural checks after setting this project's title ID and socket flags. It does not skip unsupported relocations in application objects.
 
 ```text
 python3 scripts/build.py --xdk /path/to/XDK --wibo /path/to/wibo --oxdk /path/to/OXDK --llvm /path/to/Browser360-Xenon-Clang22-Linux-x64
 ```
 
-The 0.2.3 development package uses this backend with OXDK commit `b175c2c16446f0af33b75cb49a7140d6a2cab3b5`. Its XEX structure checks pass; execution on a console remains unverified. No SDK, compiler, or debug-server binaries are included in the release.
+The 0.2.4 development package uses this backend with OXDK commit `b175c2c16446f0af33b75cb49a7140d6a2cab3b5`. Its XEX structure checks pass; execution on a console remains unverified. No SDK, compiler, or debug-server binaries are included in the release.
 
 After building, rendering previews and updating the validation notes:
 
@@ -69,7 +69,7 @@ After building, rendering previews and updating the validation notes:
 python3 scripts/package.py
 ```
 
-The packaging script needs PyYAML. It embeds the companion in the ZimaOS YAML, verifies the package checksum and creates a source ZIP. Without `build/default.xex` and `build/build.json`, it assembles `Transfer360-v0.2.3-dev.1-bridge-preview.zip` without a console executable. After the XDK build it assembles `Transfer360-v0.2.3-dev.1.zip` with the new XEX. It never downloads compiler tools or substitutes another app's XEX.
+The packaging script needs PyYAML. It embeds the companion in the ZimaOS YAML, verifies the package checksum and creates a source ZIP. Without `build/default.xex` and `build/build.json`, it assembles `Transfer360-v0.2.4-dev.1-bridge-preview.zip` without a console executable. After the XDK build it assembles `Transfer360-v0.2.4-dev.1.zip` with the new XEX. It never downloads compiler tools or substitutes another app's XEX.
 
 `python3 scripts/check_installer.py` starts the exact embedded server payload in a temporary directory, pairs a client, transfers and resumes real bytes, restarts it, and verifies that the pairing survives. This checks the payload bootstrap outside Docker; it does not validate an actual ZimaOS custom-app import.
 
@@ -81,4 +81,4 @@ mkdir -p build/install-test
 build/update_install_test build/install-test
 ```
 
-These tests use the real native install/recovery implementation and filesystem adapter with temporary host files. They verify SHA-256 against known vectors, fail each replacement, terminate a process after each replacement, recover from the journal, and check that pairing/queue files remain unchanged. The native runtime integration also exercises report creation and a verified update download against the real companion with local remote-service fixtures. No test submits a real bug report or publishes a release.
+These tests use the real native install/recovery implementation and filesystem adapter with temporary host files. They verify SHA-256 against known vectors, fail each replacement, terminate a process after each replacement, recover from the journal, and check that pairing/queue files remain unchanged. The native runtime integration also exercises report creation and a verified update download against the HTTPS fixture while the Xbox model is unpaired. No test submits a real bug report or publishes a release.

@@ -1,6 +1,6 @@
 #ifndef TRANSFER360_CORE_H
 #define TRANSFER360_CORE_H
-#define TRANSFER360_VERSION "0.2.3-dev.1"
+#define TRANSFER360_VERSION "0.2.4-dev.1"
 #include "xbbm.h"
 #include <string>
 #include <vector>
@@ -44,6 +44,7 @@ struct Model {
 std::string num(U64 n);
 std::string enc(const std::string& s);
 std::string dec(const std::string& s);
+int hex(char c);
 std::vector<std::string> split(const std::string& s,char delimiter);
 std::vector<Entry> parseEntries(const std::string& text);
 std::string bytes(U64 n);

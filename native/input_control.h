@@ -4,24 +4,25 @@ static void closeXbbm(){Lock l(modelLock);if(model.xbbm.page==XBBM::History){mod
 static void buttons(WORD pressed){Model m;{Lock l(modelLock);m=model;}
  if(m.updateDialog==1||m.updateDialog==4){
   if(pressed&XINPUT_GAMEPAD_B){Lock l(modelLock);model.updateDialog=0;model.updateProgress="";}
-  else if((pressed&XINPUT_GAMEPAD_A)&&m.updateDialog==1&&!m.busy){InterlockedExchange(&cancelUpdate,0);{Lock l(modelLock);model.updateDialog=2;model.xbbm.working=true;model.xbbm.focus=5;}enqueueCommand(13);}
+  else if((pressed&XINPUT_GAMEPAD_A)&&m.updateDialog==1)queueGitHubInstall();
   return;
  }
  if(m.xbbm.page){
-  if(pressed&XINPUT_GAMEPAD_B){if(m.xbbm.page==XBBM::Updates&&m.xbbm.working){InterlockedExchange(&cancelUpdate,1);status("Canceling update download...");}else closeXbbm();return;}
+  if(pressed&XINPUT_GAMEPAD_B){if(m.xbbm.page==XBBM::Updates&&m.xbbm.working){cancelGitHubDownload();}else closeXbbm();return;}
   if((pressed&XINPUT_GAMEPAD_X)&&m.xbbm.page==XBBM::Report&&m.paired&&!m.busy)enqueueCommand(16);
   if(pressed&XINPUT_GAMEPAD_A){
+   if(m.xbbm.page==XBBM::Updates&&m.updateState==1&&(m.xbbm.focus<=2||m.xbbm.focus==4))return;
    XBBM::Action action;{Lock l(modelLock);action=XBBM::activate(model.xbbm);}
    if(action==XBBM::CloseModule)closeXbbm();
-   else if(action==XBBM::CancelDownload){InterlockedExchange(&cancelUpdate,1);status("Canceling update download...");}
+   else if(action==XBBM::CancelDownload){cancelGitHubDownload();}
    else if(action==XBBM::ChannelChanged){
-    {Lock l(modelLock);model.updateState=0;model.updateVersion="";model.updateProgress="";model.xbbm.notes="";model.xbbm.history.clear();saveLocked();}
-    if(m.paired&&!m.busy)enqueueCommand(14);else status(m.paired?"Channel changed. Check again when the current request finishes.":"Pair the companion to check this GitHub channel.");
+    {Lock l(modelLock);saveLocked();}
+    queueGitHubCheck();
    }else if(action==XBBM::AutomaticChanged){Lock l(modelLock);saveLocked();}
-   else if(action==XBBM::CheckUpdates){if(!m.busy&&m.paired)enqueueCommand(14);else if(!m.paired)status("Pair the companion to check GitHub updates.");}
-   else if(action==XBBM::InstallUpdate){if(!m.busy&&m.updateState==3&&!m.updateVersion.empty()){Lock l(modelLock);model.updateDialog=1;}}
+   else if(action==XBBM::CheckUpdates)queueGitHubCheck();
+   else if(action==XBBM::InstallUpdate){if(m.updateState==3&&!m.updateVersion.empty()){Lock l(modelLock);model.updateDialog=1;}}
    else if(action==XBBM::OpenHistory){Lock l(modelLock);model.xbbm.page=XBBM::History;model.xbbm.focus=0;}
-   else if(action==XBBM::PreviousSelected&&!m.busy){Lock l(modelLock);const XBBM::Release&release=model.xbbm.history[model.xbbm.focus];model.updateVersion=release.version;model.xbbm.notes=release.notes;model.updateState=3;model.xbbm.previous=true;model.xbbm.page=XBBM::Updates;model.xbbm.focus=2;model.updateDialog=1;}
+   else if(action==XBBM::PreviousSelected){Lock l(modelLock);const XBBM::Release&release=model.xbbm.history[model.xbbm.focus];model.updateVersion=release.version;model.xbbm.notes=release.notes;model.updateState=3;model.xbbm.page=XBBM::Updates;model.xbbm.focus=2;model.updateDialog=1;}
    else if(action==XBBM::SendDiagnostics&&!m.busy&&m.paired&&!m.reportTxtSaved&&m.reportState!=6){{Lock l(modelLock);model.xbbm.working=true;model.xbbm.frozen=true;model.reportState=2;}enqueueCommand(15);}
    else if(action==XBBM::SendDiagnostics&&!m.paired)status("Scan the QR now. Pair the companion to send Xbox diagnostics.");
   }

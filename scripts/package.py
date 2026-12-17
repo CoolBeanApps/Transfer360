@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 from pathlib import Path
-import base64,hashlib,io,json,shutil,zipfile
+import base64,hashlib,io,json,re,shutil,zipfile
 import yaml
 root=Path(__file__).resolve().parents[1];dist=root/'dist';dist.mkdir(exist_ok=True)
+version = re.search(r'^#define TRANSFER360_VERSION "([^"]+)"', (root/'native/core.h').read_text(), re.M).group(1)
 mem=io.BytesIO()
 with zipfile.ZipFile(mem,'w',zipfile.ZIP_DEFLATED,9) as z:
  for name in ['bridge.py','dashboard.html','google_drive.py','qrencoder.py','release_updates.py','bug_reports.py','release_installer.py','xbbm.py']:z.write(root/'bridge'/name,name)
@@ -68,7 +69,7 @@ yml.write_text('# Transfer360 0.2.3-dev.1. Import this entire file as a ZimaOS c
 # Source zip contains only editable sources, tests, assets and reproducible build instructions.
 source=dist/'Transfer360-Source.zip'
 with zipfile.ZipFile(source,'w',zipfile.ZIP_DEFLATED,9) as z:
- for folder in ['native','bridge','relay','tests','scripts','assets']:
+ for folder in ['native','vendor','bridge','relay','tests','scripts','assets']:
   for p in sorted((root/folder).rglob('*')):
    if p.is_file() and '__pycache__' not in p.parts:z.write(p,'Transfer360-Source/'+p.relative_to(root).as_posix())
  for name in ['README.md','BUILD.md','LICENSE','VALIDATION.md','GOOGLE-DRIVE.md','XBBM.md','.gitignore']:
@@ -80,16 +81,17 @@ if has_xex != has_metadata:
 compiled=has_xex
 if compiled:
  report=json.loads((root/'build/build.json').read_text())
- if report.get('version')!='0.2.3-dev.1' or report.get('xex_sha256')!=hashlib.sha256((root/'build/default.xex').read_bytes()).hexdigest():
+ if report.get('version')!=version or report.get('xex_sha256')!=hashlib.sha256((root/'build/default.xex').read_bytes()).hexdigest():
   raise SystemExit('XEX does not match this development build metadata')
- sources={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((root/'native').glob('*'))}
+ source_paths=sorted(p for folder in ('native','vendor') for p in (root/folder).rglob('*') if p.is_file())
+ sources={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in source_paths}
  if report.get('updater_sha256')!=hashlib.sha256((root/'build/updater.xex').read_bytes()).hexdigest():
   raise SystemExit('Updater does not match this development build metadata')
  if report.get('source_sha256')!=sources:
   raise SystemExit('Native source changed since the XDK build; rebuild the XEX')
-package=dist/('Transfer360-v0.2.3-dev.1.zip' if compiled else 'Transfer360-v0.2.3-dev.1-bridge-preview.zip')
+package=dist/(f'Transfer360-v{version}.zip' if compiled else f'Transfer360-v{version}-bridge-preview.zip')
 with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED,9) as z:
- prefix='Transfer360-v0.2.3-dev.1/'
+ prefix=f'Transfer360-v{version}/'
  if compiled:
   z.write(root/'build/default.xex',prefix+'USB/Transfer360/default.xex')
   z.write(root/'build/updater.xex',prefix+'USB/Transfer360/updater.xex')

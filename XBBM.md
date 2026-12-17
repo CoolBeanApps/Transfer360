@@ -14,15 +14,14 @@ The report panel keeps the Jellyfin geometry, 310-pixel QR, report ID, independe
 
 ## Transfer360 adapters
 
-`native/xbbm_runtime.h` connects module actions to the paired local companion. `native/input_control.h` translates XInput A/B/X into shared module actions. Controller actions are exercised by the native integration tests. `bridge/xbbm.py` handles release catalogs and the existing Cool Bean Apps TXT receiver. The server holds no GitHub token or report-inbox credential.
+`native/update_control.h` runs application updates on a dedicated worker. `native/github_https.cpp` connects directly to GitHub using TLS 1.2 with certificate and hostname verification. `native/github_release.cpp` reads compatible release assets and extracts the six application files from the verified ZIP. `native/input_control.h` sends controller actions to the worker independently of companion requests.
 
-All local endpoints below require `X-Transfer360-Key`. Requests use the existing local companion HTTP transport. Only the companion connects to GitHub/reporting over HTTPS, and it does not forward the pairing key.
+On startup, automatic checks can run with the Xbox unpaired. Manual checks and channel changes read the public release catalog from `api.github.com`. Download requests use the versioned asset in the Transfer360 repository and can follow GitHub's release asset hosts over HTTPS. The console checks the catalog's ZIP size and SHA-256 digest before staging and keeps the installer's existing per-file verification and rollback.
 
-| Endpoint | Payload or result |
+`native/xbbm_runtime.h` handles private reports through the paired companion. `bridge/xbbm.py` uses the existing Cool Bean Apps TXT receiver.
+
+| Report endpoint | Payload or result |
 |---|---|
-| `GET /api/xbbm/releases?version=...&channel=developer` | `XBBM1` TSV header, ASCII release notes, up to 12 compatible previous versions |
-| `POST /api/update/prepare` | JSON `installed`, `target`, `channel`, `previous`; fixed six-file SHA-256 manifest |
-| `GET /api/update/file?version=...&path=...` | Only a previously verified, allowlisted application file |
 | `POST /api/xbbm/report/upload` | JSON version, private ID/date, explicit summary choice, fixed event names and anonymous counters |
 | `GET /api/xbbm/report/status?id=...` | Private ID, `ok`/`expired`, separate phone and TXT receipt flags |
 
@@ -32,4 +31,4 @@ Summary values are bounded numeric counters. Selected safe events are drawn only
 
 Update cancellation is available during network preparation and staging. Installed files are not replaced until all six staged files have been verified and the separate installer launches. The installer owns backup, replacement, journal recovery and rollback. Once installation begins, keep power on. Settings and queue entries are outside the allowlist.
 
-Legacy companion support endpoints remain for compatibility. The Transfer360 UI uses XBBM. Install the updated ZimaOS YAML once; Xbox self-updates do not update the server container.
+The companion retains its update endpoints for older Transfer360 builds. Transfer360 0.2.4-dev.1 calls GitHub directly for application updates.

@@ -1,6 +1,5 @@
 #include "platform_shim.h"
 #include "core.h"
-#define TRANSFER360_RUNTIME_TEST
 #include "../../native/main.cpp"
 #include <iostream>
 #include <fstream>
@@ -33,7 +32,6 @@ int main(int argc,char**argv){
  handleDirection(2);handleDirection(2);handleDirection(2);require(model.settingsIndex==3,"three Down presses reach Application updates in visual order");
  buttons(XINPUT_GAMEPAD_A);require(model.xbbm.page==XBBM::Updates,"Settings opens the real XBBM update module");buttons(XINPUT_GAMEPAD_B);require(model.xbbm.page==XBBM::Closed&&model.settingsIndex==3,"B closes XBBM to the same Settings row");
  try{
-  checkXbbmUpdates();require(model.updateState==3&&model.updateVersion=="0.3.0-dev.1","XBBM parses the Transfer360 GitHub channel catalog");
   handleDirection(2);buttons(XINPUT_GAMEPAD_A);std::string first=model.reportId;
   require(model.xbbm.page==XBBM::Report&&first.size()==32&&!model.reportQR.empty()&&model.reportUpload.empty(),"Report a bug creates a private QR locally before any upload");
   checkXbbmReport();require(model.reportPhoneSaved&&!model.reportTxtSaved,"phone-first submission is shown independently from Xbox diagnostics");
@@ -41,28 +39,70 @@ int main(int argc,char**argv){
   require(model.reportUpload.find(model.key)==std::string::npos&&model.reportUpload.find(model.host)==std::string::npos,"XBBM payload excludes server addresses and credentials");
   std::string frozen=model.reportUpload;Sleep(10);sendXbbmReport();require(model.reportUpload==frozen,"report retries keep the original frozen diagnostic payload");
   buttons(XINPUT_GAMEPAD_B);handleDirection(1);require(model.settingsIndex==3,"closing a complete report restores working Settings navigation");
-  buttons(XINPUT_GAMEPAD_A);model.xbbm.focus=2;buttons(XINPUT_GAMEPAD_A);require(model.updateDialog==1&&commands.empty(),"selecting install asks for confirmation before downloading");
-  buttons(XINPUT_GAMEPAD_B);require(model.updateDialog==0&&commands.empty(),"canceling confirmation queues no install");
-  model.xbbm.working=true;model.updateDialog=2;model.xbbm.focus=5;buttons(XINPUT_GAMEPAD_A);require(cancelUpdate==1,"the visible Cancel download button reaches the native cancellation flag");
-  NativeUpdateFS cancelFs;cancelFs.put("updater.xex","XEX2old");bool canceled=false;try{downloadUpdate();}catch(const UpdateCanceled&){canceled=true;}
-  require(canceled&&!launchInstaller&&model.updateDialog==0&&!model.pauseAll,"canceling preparation restores transfer state and never starts installation");
-  cancelUpdate=0;model.xbbm.page=XBBM::Closed;model.updateDialog=0;model.reportState=0;
+  model.paired=false;
+  model.host.clear();
+  model.key.clear();
+  model.busy=true;  // A companion request is already in progress.
+  buttons(XINPUT_GAMEPAD_A);
+  model.xbbm.focus=1;
+  const std::string fixtureCA=std::getenv("TRANSFER360_TEST_CA");
+  unsetenv("TRANSFER360_TEST_CA");
+  buttons(XINPUT_GAMEPAD_A);
+  require(runPendingUpdate()&&model.updateState==4,"direct update check rejects an untrusted TLS certificate");
+  setenv("TRANSFER360_TEST_CA",fixtureCA.c_str(),1);
+  buttons(XINPUT_GAMEPAD_A);
+  require(runPendingUpdate()&&model.updateState==3&&model.updateVersion=="0.3.0-dev.1"&&model.xbbm.history.size()==1,
+          "Check for updates reads GitHub over verified TLS while unpaired and the companion worker is busy");
+  require(model.xbbm.notes.find("Test notes")!=std::string::npos,"release notes arrive directly in the GitHub catalog");
+  model.xbbm.focus=0;
+  buttons(XINPUT_GAMEPAD_A);
+  require(runPendingUpdate()&&model.updateVersion=="0.2.5","switching channels checks the Official catalog directly");
+  model.xbbm.focus=0;
+  buttons(XINPUT_GAMEPAD_A);
+  require(runPendingUpdate()&&model.updateVersion=="0.3.0-dev.1","returning to Developer offers its latest release");
+  model.xbbm.focus=2;
+  buttons(XINPUT_GAMEPAD_A);
+  require(model.updateDialog==1&&pendingUpdate==NoUpdateTask,"install asks for confirmation before downloading");
+  buttons(XINPUT_GAMEPAD_B);
+  require(model.updateDialog==0&&pendingUpdate==NoUpdateTask,"canceling confirmation queues no install");
+  NativeUpdateFS fs;
+  for(int i=0;i<6;++i)fs.put(updateFiles[i],i>=4?"XEX2old":"old");
+  model.xbbm.focus=2;
+  buttons(XINPUT_GAMEPAD_A);buttons(XINPUT_GAMEPAD_A);
+  std::thread stalledUpdate([]{runPendingUpdate();});
+  DWORD updateStart=GetTickCount();
+  while(!exists(testRoot+"/update-stalled")&&GetTickCount()-updateStart<5000)Sleep(5);
+  require(exists(testRoot+"/update-stalled"),"direct GitHub download reached the deliberately stalled response");
+  updateStart=GetTickCount();
+  buttons(XINPUT_GAMEPAD_B);
+  stalledUpdate.join();
+  require(GetTickCount()-updateStart<1000&&model.updateDialog==0&&!launchInstaller&&!model.pauseAll,
+          "B cancels a stalled HTTPS download promptly and restores the queue pause state");
+  require(fs.read("default.xex")=="XEX2old"&&!fs.has("update-stage/manifest.txt"),"canceling leaves the app intact without an install marker");
+  for(int attempt=0;attempt<2;++attempt){
+   model.xbbm.focus=2;
+   buttons(XINPUT_GAMEPAD_A);buttons(XINPUT_GAMEPAD_A);
+   runPendingUpdate();
+   require(model.updateDialog==4&&!launchInstaller&&!model.pauseAll&&fs.read("default.xex")=="XEX2old",
+           attempt==0?"a changed GitHub ZIP fails SHA-256 before staging":"a short GitHub response never starts the installer");
+   buttons(XINPUT_GAMEPAD_B);
+  }
+  model.xbbm.focus=2;
+  buttons(XINPUT_GAMEPAD_A);buttons(XINPUT_GAMEPAD_A);
+  require(runPendingUpdate()&&launchInstaller&&model.updateDialog==3&&!model.paired&&fs.read("default.xex")=="XEX2old",
+          "verified GitHub ZIP stages all six files and starts installation without a companion");
+  require(fs.read("install.xex")=="XEX2old","the current installer is copied to its separate launch file");
+  installUpdate(fs);
+  require(fs.read("default.xex")=="XEX2fixture"&&fs.read("updater.xex")=="XEX2fixture",
+          "the same Xbox installer consumes the files extracted from the verified GitHub ZIP");
+  launchInstaller=0;
+  model.pauseAll=false;
+  model.updateDialog=0;
+  model.xbbm.page=XBBM::Closed;
+  model.xbbm.working=false;
+  model.reportState=0;
+  model.host="127.0.0.1";model.key=argv[3];model.paired=true;model.busy=false;
  }catch(const std::exception&e){std::cerr<<"XBBM integration exception: "<<e.what()<<"\n";++failures;}
- try{checkUpdates();require(model.updateState==3&&model.updateVersion=="0.3.0-dev.1","native client receives a published update version from its paired companion");}
- catch(const std::exception&e){std::cerr<<"Update exception: "<<e.what()<<"\n";require(false,"native client receives a published update version from its paired companion");}
- try{
-  model.reportNonce="987654";model.reportState=2;startBugReport();require(model.reportState==3&&model.reportId.size()==32&&model.reportQR.size()>=21,"native report POST sends allowlisted diagnostics and renders a matching private QR");
-  std::string diagnostic=diskFile("D:\\transfer360-report.txt");require(diagnostic.find(model.key)==std::string::npos&&diagnostic.find(model.host)==std::string::npos,"native diagnostic TXT excludes pairing credentials and server addresses");
-  checkBugReport();require(model.reportState==4,"native report status detects phone submission");model.reportState=0;
-  NativeUpdateFS fs;for(int i=0;i<6;++i)fs.put(updateFiles[i],i>=4?"XEX2old":"old");
-  bool rejected=false;try{downloadUpdate();}catch(const std::exception&){rejected=true;}
-  require(rejected&&!launchInstaller&&fs.read("default.xex")=="XEX2old"&&!model.pauseAll,"corrupt update payload is rejected before installed files change and previous pause setting is restored");
-  downloadUpdate();require(launchInstaller&&model.updateDialog==3&&fs.read("default.xex")=="XEX2old","native updater stages and verifies all six files before requesting the separate installer");
-  require(fs.read("install.xex")=="XEX2old","the current installer is copied to a separate launch file");
-  installUpdate(fs);require(fs.read("default.xex")=="XEX2fixture"&&fs.read("updater.xex")=="XEX2fixture","staged GitHub update installs through the same routine used by the Xbox helper");
-  require(model.paired&&model.key==argv[3],"update leaves current pairing and transfer configuration intact");
-  launchInstaller=0;model.pauseAll=false;model.updateDialog=0;
- }catch(const std::exception&e){std::cerr<<"Support integration exception: "<<e.what()<<"\n";++failures;}
  ioWake=CreateEvent(NULL,FALSE,FALSE,NULL);std::thread writer([]{ioWorker(NULL);});
  settingsGate.arm();std::thread save([]{Lock l(modelLock);model.accent=2;saveLocked();});
  require(settingsGate.await(1500),"reached a deliberately stalled settings write");

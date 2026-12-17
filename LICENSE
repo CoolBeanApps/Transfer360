@@ -26,3 +26,6 @@ The development-XEX header layout reference is identified in scripts/configure_x
 Proprietary SDK tools and libraries are not included in the source archive.
 
 native/qrcodegen.cpp and native/qrcodegen.h are copyright (c) Project Nayuki and distributed under the MIT license preserved in those files.
+
+The TLS client uses Mbed TLS 2.16.12 under Apache-2.0. See vendor/mbedtls/apache-2.0.txt. The Xbox TLS configuration and bundled public roots are based on the MIT-licensed x360-homebrew-libs port. See vendor/mbedtls/CA-BUNDLE-LICENSE.txt.
+The DEFLATE decoder is Mark Adler's puff from zlib v1.3.2, with its license in vendor/puff/puff.c and vendor/puff/puff.h.

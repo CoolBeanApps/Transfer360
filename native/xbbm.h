@@ -13,9 +13,9 @@ struct Config {
 };
 struct Release {std::string version,notes;};
 struct State {
- int page,focus,channel;bool automatic,summary,events,frozen,working,previous;
+ int page,focus,channel;bool automatic,summary,events,frozen,working;
  std::string notes;std::vector<Release>history;
- State():page(Closed),focus(0),channel(1),automatic(true),summary(true),events(false),frozen(false),working(false),previous(false){}
+ State():page(Closed),focus(0),channel(1),automatic(true),summary(true),events(false),frozen(false),working(false){}
 };
 struct View {
  std::string available,status,progress,reportId,reportStatus;

@@ -1,6 +1,6 @@
-# Transfer360 0.2.3-dev.1
+# Transfer360 0.2.4-dev.1
 
-A separate Xbox 360 download app with a native dark interface. Browse local shared folders and FTP sources from a ZimaOS companion, choose an Xbox hard-drive or USB folder, and download files or whole folders. This development update improves readability and navigation and introduces the reusable Xbox Big Bean Module (XBBM). Google Drive browsing continues to use phone sign-in, a local bridge and a separately hosted HTTPS OAuth callback. See [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md) for setup and limitations.
+A separate Xbox 360 download app with a native dark interface. Browse local shared folders and FTP sources from a ZimaOS companion, choose an Xbox hard-drive or USB folder, and download files or whole folders. This development build lets the Xbox check, download and install GitHub releases directly with the Xbox Big Bean Module (XBBM). Google Drive browsing continues to use phone sign-in, a local bridge and a separately hosted HTTPS OAuth callback. See [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md) for setup and limitations.
 
 ## XBBM: Xbox Big Bean Module
 
@@ -8,28 +8,27 @@ This update makes Connection the first sidebar page, removes the tiny brand tagl
 
 XBBM provides the shared update and private bug-report screens. Its panel geometry and report flow follow Jellyfin360, configured for **CoolBeanApps/Transfer360**. See [XBBM.md](XBBM.md) for the reusable module and transport contract.
 
-Copy both `default.xex` and `updater.xex`, plus the supplied `assets`, into the app folder. Keep existing configuration, queues and downloads. Import the included updated ZimaOS YAML once to enable the new companion endpoints. Earlier packages need this installation by file copy.
+To get direct updates on an older build, copy the supplied `USB/Transfer360` contents into the app folder once. Preserve the existing configuration, queues and downloads. The Xbox connects directly to GitHub with its own Internet connection, including when the companion is offline or unpaired.
 
 In **Settings → Application updates**, choose **Developer** for prereleases or **Official** for stable releases, then **Check for updates**. Release notes and a compatible previous-version list appear in the same window. Automatic checks can be switched on or off; they never install without confirmation. A channel switch can offer an older release from that channel, and the confirmation shows both installed and selected versions.
 
-Select **Download and install** and confirm. The companion downloads the versioned ZIP from `CoolBeanApps/Transfer360` over HTTPS and verifies GitHub's SHA-256 asset digest. The Xbox verifies the six app files again, pauses transfers, saves state and starts the separate installer. Use **Cancel download** or B during preparation to stop without changing installed files. After preparation, the installer backs up the app, replaces the allowlisted files and reopens Transfer360. Unfinished transfers reopen paused. Keep the console powered on during installation.
+Select **Download and install** and confirm. The Xbox downloads the versioned ZIP from `CoolBeanApps/Transfer360` over certificate-verified HTTPS, checks GitHub's SHA-256 digest and extracts the six application files. It pauses transfers, saves state and starts the separate installer. Use **Cancel download** or B during preparation to stop without changing installed files. After preparation, the installer backs up the app, replaces the allowlisted files and reopens Transfer360. Unfinished transfers reopen paused. Keep the console powered on during installation.
 
 Only the two executables and four supplied asset files can be replaced. Pairing, source credentials, configuration, queues and downloads remain outside the install list. The helper attempts rollback after a failed install. Opening Transfer360 after an interrupted install starts recovery; `install.xex` in the same folder can also be launched from your dashboard. Backups remain in `update-backup`. Host recovery tests pass; physical Xbox verification is still required.
 
-Only published compatible packages with SHA-256 digests are shown. Older versions without the separate installer are excluded. Metadata is cached for 15 minutes. The companion needs internet access; the Xbox needs free space beside the app. Xbox updates do not update the companion container; import its new YAML separately.
+Only published compatible packages with SHA-256 digests are shown. Older versions without the separate installer are excluded. Updates need Internet access on the Xbox, an accurate console clock for HTTPS certificate checks, and free space beside the app for staging and backup.
 
 In **Settings → Report a bug**, the private QR appears immediately, before any diagnostic upload. Scan it and describe the issue on your phone. The screen separately shows whether the phone description and Xbox diagnostic TXT have arrived. They can be submitted in either order. Select **Include app summary** and **Include safe log events**, then explicitly select **Send Xbox diagnostics**. Summary means anonymous uptime, transfer counts, menu/update state and free space. Safe events are a fixed list of event names, never raw log lines. Once sending begins, selections and diagnostic bytes stay fixed for retries.
 
 Reports go to the existing private Cool Bean Apps website inbox and need no GitHub account. Credentials, addresses, filenames and paths are excluded. The QR uses the same `/bug-report/` link and `/api/bug-reports/{id}/upload.txt` TXT receiver as Jellyfin360. The private report ID joins the phone and Xbox parts; the link expires 24 hours after the first submission. The QR works without pairing; sending diagnostics and checking status use the paired companion. X refreshes report status manually, and it also polls while open. Close and reopen after completion or expiry to make a new report.
 
-**Build status:** this package contains newly compiled PowerPC app and installer executables, the updated companion, source and native-font UI previews. Physical Xbox launch, GPU rendering, phone scanning, a live website submission and a live install remain untested. Google Drive still requires a configured HTTPS OAuth callback.
+**Build status:** this package contains newly compiled PowerPC app and installer executables, the companion YAML, source and native-font UI previews. Physical Xbox launch, GPU rendering, phone scanning, a live website submission and a live install remain untested. Google Drive still requires a configured HTTPS OAuth callback.
 
 ## Update an existing installation
 
 1. Close Transfer360 before copying files.
 2. Merge the contents of `USB/Transfer360` into the existing app folder and replace the supplied files. Keep `transfer360.cfg`, queue files and partial downloads.
-3. Import the updated companion YAML, preserving volume mappings, extra shares and any configured Google relay URL.
-4. Existing unfinished downloads reopen paused. In Transfers, press A on an item to resume it. Newly queued downloads start normally.
+3. Existing unfinished downloads reopen paused. In Transfers, press A on an item to resume it. Newly queued downloads start normally.
 
 ## Install the Xbox app
 

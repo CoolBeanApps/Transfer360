@@ -20,7 +20,7 @@ Action activate(State&s){
  if(s.page==History)return s.focus<(int)s.history.size()?PreviousSelected:CloseModule;
  if(s.page!=Updates)return NoAction;
  if(s.working)return s.focus==5?CancelDownload:NoAction;
- switch(s.focus){case 0:s.channel=1-s.channel;s.previous=false;return ChannelChanged;
+ switch(s.focus){case 0:s.channel=1-s.channel;return ChannelChanged;
  case 1:return CheckUpdates;case 2:return InstallUpdate;case 3:s.automatic=!s.automatic;return AutomaticChanged;
  case 4:return OpenHistory;case 6:return CloseModule;default:return NoAction;}
 }
@@ -69,11 +69,11 @@ void draw(t360::Painter&p,const Config&c,const State&s,const View&v,unsigned acc
    button(p,168,604,492,"Back to application updates",s.focus==(int)s.history.size(),true,accent);
    if(s.focus<(int)s.history.size()){p.text(686,210,"Release notes",20,white,492);paragraph(p,686,257,492,s.history[s.focus].notes.empty()?"No release notes provided.":s.history[s.focus].notes,12);}
   }else{
-   button(p,168,210,492,std::string("Release channel: ")+(s.channel?"Developer":"Official"),s.focus==0,!s.working,accent);
-   button(p,168,266,492,v.updateState==1?"Checking GitHub...":"Check for updates",s.focus==1,!s.working,accent);
+   button(p,168,210,492,std::string("Release channel: ")+(s.channel?"Developer":"Official"),s.focus==0,!s.working&&v.updateState!=1,accent);
+   button(p,168,266,492,v.updateState==1?"Checking GitHub...":"Check for updates",s.focus==1,!s.working&&v.updateState!=1,accent);
    button(p,168,322,492,v.available.empty()?"Download and install": "Download and install "+v.available,s.focus==2,!s.working&&!v.available.empty(),accent);
    button(p,168,378,492,std::string("Automatic checks: ")+(s.automatic?"On":"Off"),s.focus==3,!s.working,accent);
-   button(p,168,434,492,"Previous versions",s.focus==4,!s.working,accent);
+   button(p,168,434,492,"Previous versions",s.focus==4,!s.working&&v.updateState!=1,accent);
    button(p,168,490,492,"Cancel download",s.focus==5,s.working,accent);
    p.text(168,550,"Downloads always ask for confirmation",18,muted,492);
    button(p,168,604,492,"Back to settings",s.focus==6,!s.working,accent);

@@ -58,10 +58,10 @@ with tempfile.TemporaryDirectory(prefix='transfer360-installer-') as t:
  finally:
   if process is not None:stop(process)
 compiled=(root/'build/default.xex').is_file() and (root/'build/build.json').is_file()
-package=root/'dist'/('Transfer360-v0.2.3-dev.1.zip' if compiled else 'Transfer360-v0.2.3-dev.1-bridge-preview.zip')
+package=root/'dist'/('Transfer360-v0.2.4-dev.1.zip' if compiled else 'Transfer360-v0.2.4-dev.1-bridge-preview.zip')
 with zipfile.ZipFile(package) as z:
  assert z.testzip() is None
- prefix='Transfer360-v0.2.3-dev.1/'
+ prefix='Transfer360-v0.2.4-dev.1/'
  source=z.read(prefix+'Source/Transfer360-Source.zip')
  with zipfile.ZipFile(io.BytesIO(source)) as src:
   assert src.testzip() is None
