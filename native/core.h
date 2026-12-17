@@ -1,6 +1,6 @@
 #ifndef TRANSFER360_CORE_H
 #define TRANSFER360_CORE_H
-#define TRANSFER360_VERSION "0.3.1-dev.1"
+#define TRANSFER360_VERSION "0.3.2-dev.1"
 #include "xbbm.h"
 #include <string>
 #include <vector>

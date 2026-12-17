@@ -191,7 +191,7 @@ static void smbHelp(Painter& p){
  p.text(272,216,"Turn on SMB or Samba on the server and give your account read access.",18,muted,736);
  p.text(272,274,"Use the server's local address",22,white,736);
  p.text(272,307,"Enter an IP address or a hostname your Xbox can resolve.",18,muted,736);
- p.text(272,337,"192.168.1.20    nas.home    smb://nas.home/Downloads",19,0xff91caff,736);
+ p.text(272,337,"192.168.1.20    nas.home    smb://nas.home/Shared Files",19,0xff91caff,736);
  p.text(272,395,"Sign in with your SMB account",22,white,736);
  p.text(272,428,"Use the username and password assigned to the share.",18,muted,736);
  p.text(272,459,"If the shares do not appear, add the share name to the address.",18,muted,736);

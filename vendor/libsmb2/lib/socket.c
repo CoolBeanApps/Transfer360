@@ -362,16 +362,22 @@ smb2_write_to_socket(struct smb2_context *smb2)
                 count = writev(smb2->fd, tmpiov, niov);
 
                 if (count == -1) {
-                        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+#ifdef XBOX_360_PLATFORM
+                        int err = WSAGetLastError();
+                        if (err == WSAEINTR || err == WSAEWOULDBLOCK) {
+#else
+                        int err = errno;
+                        if (err == EAGAIN || err == EWOULDBLOCK) {
+#endif
                                 return 0;
                         }
-                        if (smb2_peer_closed(errno)) {
+                        if (smb2_peer_closed(err)) {
                                 smb2_set_error(smb2, "Write to socket failed, "
                                                "remote closed connection.");
                                 return -1;
                         }
                         smb2_set_error(smb2, "Error when writing to "
-                                       "socket :%d", errno);
+                                       "socket :%d", err);
                         return -1;
                 }
 
@@ -1691,7 +1697,9 @@ connect_async_ai(struct smb2_context *smb2, const struct addrinfo *ai, int *fd_o
         int const yes = 1;
         struct linger const lin = { 1, 0 };   /*  if l_linger is zero, sends RST after FIN */
 #endif
-#ifdef _XBOX
+#if defined(XBOX_360_PLATFORM)
+        BOOL internet_socket = TRUE;
+#elif defined(_XBOX)
         BOOL bBroadcast = TRUE;
 #endif
         memset(&ss, 0, sizeof(ss));
@@ -1745,7 +1753,16 @@ connect_async_ai(struct smb2_context *smb2, const struct addrinfo *ai, int *fd_o
                 return -EIO;
         }
 
-#ifdef _XBOX
+#if defined(XBOX_360_PLATFORM)
+        /* XNet TCP connections to standard servers use 0x5801 only.
+         * Setting 0x5802 breaks the TCP handshake on the 360. */
+        if (setsockopt(fd, SOL_SOCKET, 0x5801, (const char *)&internet_socket,
+                       sizeof(internet_socket)) != 0) {
+                smb2_set_error(smb2, "Could not configure Xbox TCP socket: %d", WSAGetLastError());
+                close(fd);
+                return -EIO;
+        }
+#elif defined(_XBOX)
         if(setsockopt(fd, SOL_SOCKET, 0x5801, (PCSTR)&bBroadcast, sizeof(BOOL) ) != 0 )
         {
 #if 0
@@ -1770,16 +1787,18 @@ connect_async_ai(struct smb2_context *smb2, const struct addrinfo *ai, int *fd_o
         setsockopt(fd, SOL_SOCKET, SO_LINGER, (const void*)&lin, sizeof lin);
 #endif
 
-        if (connect(fd, (struct sockaddr *)&ss, socksize) != 0
-#if defined(_WIN32) || defined(_MSC_VER)
-                  && WSAGetLastError() != WSAEWOULDBLOCK) {
+        if (connect(fd, (struct sockaddr *)&ss, socksize) != 0) {
+#if defined(_WIN32) || defined(_MSC_VER) || defined(_XBOX)
+                int err = WSAGetLastError();
+                if (err != WSAEWOULDBLOCK) {
 #else
-                  && errno != EINPROGRESS) {
+                int err = errno;
+                if (err != EINPROGRESS) {
 #endif
-                smb2_set_error(smb2, "Connect failed with errno : "
-                        "%s(%d)", strerror(errno), errno);
-                close(fd);
-                return -EIO;
+                        smb2_set_error(smb2, "SMB socket connect failed: %d", err);
+                        close(fd);
+                        return -EIO;
+                }
         }
 
         *fd_out = (int)fd;

@@ -58,7 +58,8 @@ bool parseAddress(const std::string& text,Address& address,bool allowLegacyPort)
  std::string path=trimmedAddress(text);
  std::string prefix=path.substr(0,6);
  std::transform(prefix.begin(),prefix.end(),prefix.begin(),lowerAscii);
- if(prefix=="smb://")path.erase(0,6);
+ const bool uri=prefix=="smb://";
+ if(uri)path.erase(0,6);
  else if(path.compare(0,2,"\\\\")==0){
   path.erase(0,2);
   std::replace(path.begin(),path.end(),'\\','/');
@@ -70,6 +71,7 @@ bool parseAddress(const std::string& text,Address& address,bool allowLegacyPort)
  Address result;
  if(slash!=std::string::npos){
   result.share=path.substr(slash+1);
+  if(uri)result.share=dec(result.share);
   if(!shareName(result.share))return false;
  }
  if(colon!=std::string::npos){
@@ -202,24 +204,38 @@ class Session {
  Session& operator=(const Session&);
 
  enum Request { FileRequest, ConnectRequest, ShareListRequest, ReadRequest };
+ const char* connectFailure(bool timedOut) const {
+  switch(smb2_get_connect_stage(ctx)){
+   case SMB2_CONNECT_NEGOTIATE:
+    return timedOut?"SMB2/3 handshake timed out.":"SMB2/3 handshake failed. Check the server's SMB settings.";
+   case SMB2_CONNECT_SIGN_IN:
+    return timedOut?"SMB sign-in timed out.":"SMB sign-in failed after connecting to the server.";
+   case SMB2_CONNECT_SHARE:
+    return timedOut?"SMB share did not respond in time.":"Signed in, but could not open the SMB share.";
+   default:
+    return timedOut?"TCP connection to the SMB server timed out.":"SMB TCP connection failed. Check the Xbox network and file sharing.";
+  }
+ }
  void fail(Request request,const char* fallback){
   const uint32_t nt=(uint32_t)smb2_get_nterror(ctx);
   if(request==ShareListRequest)throw std::runtime_error("Could not list shares. Add /Share to the server address.");
   if(request==ConnectRequest){
-   if(nt==SMB2_STATUS_LOGON_FAILURE||nt==SMB2_STATUS_WRONG_PASSWORD||
-      nt==SMB2_STATUS_ACCOUNT_RESTRICTION||nt==SMB2_STATUS_PASSWORD_EXPIRED)
+   if(nt==SMB2_STATUS_LOGON_FAILURE||nt==SMB2_STATUS_WRONG_PASSWORD||nt==SMB2_STATUS_NO_SUCH_USER||
+      nt==SMB2_STATUS_ACCOUNT_RESTRICTION||nt==SMB2_STATUS_ACCOUNT_DISABLED||
+      nt==SMB2_STATUS_PASSWORD_EXPIRED||nt==SMB2_STATUS_ACCOUNT_EXPIRED||nt==SMB2_STATUS_ACCOUNT_LOCKED_OUT)
     throw std::runtime_error("Server rejected the SMB sign-in. Check the username and password.");
    if(nt==SMB2_STATUS_BAD_NETWORK_NAME||nt==SMB2_STATUS_OBJECT_NAME_NOT_FOUND||nt==SMB2_STATUS_OBJECT_PATH_NOT_FOUND)
     throw std::runtime_error("SMB share not found. Check its name.");
    const char* detail=smb2_get_error(ctx);
-   if(detail&&(std::strstr(detail,"signing")||std::strstr(detail,"Signing")))
-    throw std::runtime_error("The server did not provide a signed SMB session. Use an SMB account with a password.");
-   if(nt==SMB2_STATUS_ACCESS_DENIED||reply.status==-EACCES||reply.status==-EPERM)
-    throw std::runtime_error("SMB access denied. Check the account and its share permissions.");
-   if(detail&&std::strstr(detail,"Negotiate failed"))
-    throw std::runtime_error("The server could not negotiate SMB2 or SMB3. Check its file sharing settings.");
-   if(detail&&std::strstr(detail,"Failed to parse"))
-    throw std::runtime_error("The server sent an incompatible SMB reply. Check its file sharing settings.");
+   if(std::strstr(detail,"signing")||std::strstr(detail,"Signing")||std::strstr(detail,"signature"))
+    throw std::runtime_error("SMB signing failed. Check the server's SMB settings and account.");
+   if(nt==SMB2_STATUS_ACCESS_DENIED||nt==SMB2_STATUS_NETWORK_ACCESS_DENIED){
+    if(smb2_get_connect_stage(ctx)==SMB2_CONNECT_SHARE)
+     throw std::runtime_error("SMB share access denied. Give your account read access to the share.");
+    if(smb2_get_connect_stage(ctx)==SMB2_CONNECT_SIGN_IN)
+     throw std::runtime_error("SMB sign-in denied. Check the account's access on the server.");
+   }
+   throw std::runtime_error(connectFailure(false));
   }else if(reply.status==-EACCES||reply.status==-EPERM)
    throw std::runtime_error("SMB access denied. Check the account's share permissions.");
   throw std::runtime_error(fallback);
@@ -231,7 +247,8 @@ class Session {
    const unsigned long start=ticks();
    while(!reply.ready){
     if(check)check(owner);
-    if(ticks()-start>=timeoutMs)throw std::runtime_error("SMB server timed out. Check the server and the Xbox network.");
+    if(ticks()-start>=timeoutMs)throw std::runtime_error(request==ConnectRequest?connectFailure(true):
+         "SMB server timed out. Check the server and the Xbox network.");
     const t_socket fd=smb2_get_fd(ctx);
     if(!SMB2_VALID_SOCKET(fd))fail(request,failure);
     pollfd ready;
@@ -278,8 +295,7 @@ class Session {
   smb2_set_password(ctx,login.password.c_str());
   const std::string server=ip+(login.address.port==445?"":":"+num(login.address.port));
   reply=Reply();
-  wait(smb2_connect_share_async(ctx,server.c_str(),share.c_str(),NULL,completed,&reply),
-       "Could not reach SMB on this server. Check its address, network and file sharing.",ConnectRequest);
+  wait(smb2_connect_share_async(ctx,server.c_str(),share.c_str(),NULL,completed,&reply),NULL,ConnectRequest);
  }
 
  std::vector<Entry> shares(){

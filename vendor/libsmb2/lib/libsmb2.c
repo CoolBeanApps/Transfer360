@@ -1098,6 +1098,7 @@ session_setup_cb(struct smb2_context *smb2, int status,
         req.path        = c_data->utf16_unc->val;
 
         if (!smb2->passthrough) {
+                smb2->connect_stage = SMB2_CONNECT_SHARE;
                 pdu = smb2_cmd_tree_connect_async(smb2, &req, tree_connect_cb, c_data);
                 if (pdu == NULL) {
                         smb2_close_context(smb2);
@@ -1337,6 +1338,7 @@ negotiate_cb(struct smb2_context *smb2, int status,
                 return;
         }
 
+        smb2->connect_stage = SMB2_CONNECT_SIGN_IN;
         if ((ret = send_session_setup_request(smb2, c_data, NULL, 0)) < 0) {
                 smb2_close_context(smb2);
                 c_data->cb(smb2, ret, NULL, c_data->cb_data);
@@ -1361,6 +1363,7 @@ connect_cb(struct smb2_context *smb2, int status,
                 return;
         }
 
+        smb2->connect_stage = SMB2_CONNECT_NEGOTIATE;
         memset(&req, 0, sizeof(struct smb2_negotiate_request));
         req.capabilities = SMB2_GLOBAL_CAP_LARGE_MTU;
         /*
@@ -1438,6 +1441,12 @@ connect_cb(struct smb2_context *smb2, int status,
         }
 }
 
+enum smb2_connect_stage
+smb2_get_connect_stage(struct smb2_context *smb2)
+{
+        return smb2->connect_stage;
+}
+
 int
 smb2_connect_share_async(struct smb2_context *smb2,
                          const char *server,
@@ -1451,6 +1460,7 @@ smb2_connect_share_async(struct smb2_context *smb2,
                 return -EINVAL;
         }
 
+        smb2->connect_stage = SMB2_CONNECT_TCP;
         if (smb2->server != NULL) {
                 free(discard_const(smb2->server));
                 smb2->server = NULL;

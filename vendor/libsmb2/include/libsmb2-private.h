@@ -163,6 +163,7 @@ struct sync_cb_data {
 struct smb2_context {
 
         t_socket fd;
+        enum smb2_connect_stage connect_stage;
 
         struct smb2_server *owning_server;
 

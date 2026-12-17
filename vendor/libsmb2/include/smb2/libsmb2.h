@@ -619,6 +619,15 @@ int smb2_connect_share_async(struct smb2_context *smb2,
                              const char *user,
                              smb2_command_cb cb, void *cb_data);
 
+/* The last stage attempted by smb2_connect_share_async(), retained on failure. */
+enum smb2_connect_stage {
+        SMB2_CONNECT_TCP,
+        SMB2_CONNECT_NEGOTIATE,
+        SMB2_CONNECT_SIGN_IN,
+        SMB2_CONNECT_SHARE
+};
+enum smb2_connect_stage smb2_get_connect_stage(struct smb2_context *smb2);
+
 /*
  * Sync call to connect to a share.
  * On unix, if user is NULL then default to the current user.

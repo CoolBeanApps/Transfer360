@@ -1,4 +1,4 @@
-# Transfer360 0.3.1-dev.1
+# Transfer360 0.3.2-dev.1
 
 Transfer360 downloads files and folders from SMB shares to your Xbox 360 hard drive or USB storage.
 
@@ -9,6 +9,8 @@ Transfer360 downloads files and folders from SMB shares to your Xbox 360 hard dr
 3. Open a share, select a file or folder and press **RB**. In the Xbox storage pane, open a folder and press **Y** to make it the download destination.
 
 Enter the server's local IPv4 address or a hostname the Xbox can resolve. Add the share name to open it directly, such as `192.168.1.20/Downloads` or `smb://nas.home/Downloads`. Windows share paths like `\\nas.home\Downloads` also work. The app uses SMB signing and the standard SMB port, TCP 445. Domain accounts can use `DOMAIN\username`.
+
+Keep spaces in share names, as in `192.168.1.20/Shared Files`. Press **Y** to insert a space. Copied SMB URLs such as `smb://nas.home/Shared%20Files` also work.
 
 Select **Save server** to keep the address and username. Use **Saved servers** to pick one or remove an entry. Passwords stay in the running app. Enter the password again after relaunch, and sign in to the matching account before resuming a saved SMB transfer.
 

@@ -8,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import socket
 import ssl
 import subprocess
 import tempfile
@@ -60,11 +61,17 @@ def make_certificate(base):
 
 
 def standard_smb_errors(server, command):
-    from impacket.nt_errors import STATUS_MORE_PROCESSING_REQUIRED, STATUS_SUCCESS
-    from impacket.smb3structs import SMB2Error
+    from impacket.nt_errors import STATUS_ACCESS_DENIED, STATUS_MORE_PROCESSING_REQUIRED, STATUS_SUCCESS
+    from impacket.smb3structs import SMB2_TREE_CONNECT, SMB2Error, SMB2TreeConnect
 
-    def handle(*args):
-        reply, packets, status = original(*args)
+    def handle(conn_id, smb_server, packet):
+        if command == SMB2_TREE_CONNECT:
+            request = SMB2TreeConnect(packet['Data'])
+            start = request['PathOffset']
+            path = packet.getData()[start:start + request['PathLength']].decode('utf-16le')
+            if path.endswith('\\Private'):
+                return [SMB2Error()], None, STATUS_ACCESS_DENIED
+        reply, packets, status = original(conn_id, smb_server, packet)
         if status in (STATUS_SUCCESS, STATUS_MORE_PROCESSING_REQUIRED):
             return reply, packets, status
         # Impacket sends the success layout on these failures. Use the SMB2
@@ -79,7 +86,7 @@ def main():
     parser.add_argument('--smb', action='store_true', help='also run a loopback SMB2 fixture (requires impacket)')
     options = parser.parse_args()
     compile_runtime()
-    with tempfile.TemporaryDirectory(prefix='transfer360-native-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='transfer360-native-') as tmp, socket.socket() as closed_smb:
         base = Path(tmp)
         share, workspace = base/'share', base/'xbox'
         share.mkdir()
@@ -95,12 +102,13 @@ def main():
             (smb_root/'Media'/'movie.bin').write_bytes(payload)
             (smb_root/'Media'/'empty.bin').touch()
             smb = SimpleSMBServer(listenAddress='127.0.0.1', listenPort=0)
-            smb.addShare('Transfers', str(smb_root), readOnly='yes')
+            smb.addShare('Shared Files', str(smb_root), readOnly='yes')
             smb.addShare('Hidden$', str(smb_root), readOnly='yes')
             smb.setSMB2Support(True)
             smb.addCredential('transfer-test', 0, '', compute_nthash('Fixture-Smb!42').hex())
             standard_smb_errors(smb.getServer(), SMB2_SESSION_SETUP)
             standard_smb_errors(smb.getServer(), SMB2_TREE_CONNECT)
+            closed_smb.bind(('127.0.0.1', 0))
         for name in ('payload.bin', 'restart.bin'):
             (share/name).write_bytes(payload)
         (share/'empty.bin').touch()
@@ -247,6 +255,7 @@ def main():
             env = dict(os.environ, TRANSFER360_TEST_CA=str(pem), TRANSFER360_TEST_HTTPS_PORT=str(github.server_port))
             if smb:
                 env['TRANSFER360_TEST_SMB_PORT'] = str(smb.getServer().server_address[1])
+                env['TRANSFER360_TEST_CLOSED_SMB_PORT'] = str(closed_smb.getsockname()[1])
             result = subprocess.run([str(root/'build/runtime_test'), str(workspace), str(lan.server_port), token],
                                     env=env, capture_output=True, text=True, timeout=45)
             (root/'build/native-runtime-tests.log').write_text(result.stdout+result.stderr)

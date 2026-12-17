@@ -38,8 +38,11 @@ static void testSmb(const char* port){
  SMB::Address address;
  require(SMB::parseAddress(" smb://NAS.Home/Downloads ",address)&&address.host=="nas.home"&&
          address.port==445&&address.share=="Downloads","SMB accepts a hostname and share URI on its default port");
- require(SMB::parseAddress("\\\\192.168.1.20\\Media",address)&&address.host=="192.168.1.20"&&address.share=="Media",
-         "SMB accepts a copied UNC share path");
+ require(SMB::parseAddress("\\\\192.168.1.20\\Shared Files",address)&&address.host=="192.168.1.20"&&
+         address.share=="Shared Files","SMB accepts a copied UNC share path with a space");
+ require(SMB::parseAddress("nas.home/Share%20Name",address)&&address.share=="Share%20Name"&&
+         !SMB::parseAddress("smb://nas.home/Share%2FChild",address),
+         "only SMB URIs decode percent escapes and decoded slashes are rejected");
  require(!SMB::parseAddress("https://nas.home",address)&&!SMB::parseAddress("nas.home:1445",address)&&
          !SMB::parseAddress("999.1.2.3",address)&&!SMB::parseAddress("smb://user:password@nas.home",address),
          "SMB rejects web URLs, malformed IPs, newly entered custom ports and URL credentials");
@@ -83,7 +86,8 @@ static void testSmb(const char* port){
  std::thread worker([]{controlWorker(NULL);});
  try{
   if(!waitFor(serverIdle,5000)||!model.smbConnected)throw std::runtime_error(model.status);
-  require(model.direct&&!model.paired&&model.tab==0&&model.remotePath.empty()&&model.remote.size()==1,
+  require(model.direct&&!model.paired&&model.tab==0&&model.remotePath.empty()&&model.remote.size()==1&&
+          model.remote.front().name=="SHARED FILES",
           "a DNS hostname opens the visible SMB disk shares without a companion");
   if(model.remote.empty())throw std::runtime_error("SMB fixture share missing");
   buttons(XINPUT_GAMEPAD_A);
@@ -112,12 +116,31 @@ static void testSmb(const char* port){
   require(payloadMatches(job.dest,1048576),"resuming SMB at a saved byte offset downloads the exact file");
  }
  SMB::Login named=activeSmb;
- named.address.share=model.remotePath;
- require(SMB::list(named,named.address.share,checkSmb).size()==1,"an explicit share opens without share enumeration");
+ require(SMB::parseAddress(original+"/Shared Files",named.address,true)&&
+         SMB::list(named,named.address.share,checkSmb).size()==1,"an explicit share with a literal space opens directly");
+ require(SMB::parseAddress("smb://"+original+"/Shared%20Files",named.address,true)&&
+         named.address.share=="Shared Files"&&SMB::list(named,named.address.share,checkSmb).size()==1,
+         "a percent-encoded SMB URL opens the same share");
  named.address.share="Missing share";
  bool missing=false;
  try{SMB::list(named,named.address.share,checkSmb);}catch(const std::exception& e){missing=std::string(e.what()).find("share not found")!=std::string::npos;}
  require(missing,"a missing share gets a distinct error");
+ named.address.share="Private";
+ bool shareDenied=false;
+ try{SMB::list(named,named.address.share,checkSmb);}catch(const std::exception& e){shareDenied=std::string(e.what()).find("share access denied")!=std::string::npos;}
+ require(shareDenied,"an SMB share permission error is distinct from a rejected sign-in");
+ named.address.share="Shared Files";
+ const char* closedPort=std::getenv("TRANSFER360_TEST_CLOSED_SMB_PORT");
+ const char* httpsPort=std::getenv("TRANSFER360_TEST_HTTPS_PORT");
+ if(!closedPort||!httpsPort)throw std::runtime_error("SMB diagnostic fixtures are missing");
+ named.address.port=atoi(closedPort);
+ bool unreachable=false;
+ try{SMB::list(named,named.address.share,checkSmb);}catch(const std::exception& e){unreachable=std::string(e.what()).find("SMB TCP connection failed")!=std::string::npos;}
+ require(unreachable,"a closed TCP port reports a network connection failure");
+ named.address.port=atoi(httpsPort);
+ bool handshakeFailed=false;
+ try{SMB::list(named,named.address.share,checkSmb);}catch(const std::exception& e){handshakeFailed=std::string(e.what()).find("SMB2/3 handshake failed")!=std::string::npos;}
+ require(handshakeFailed,"a reachable port that does not speak SMB reports a handshake failure");
  model.tab=2;model.connectionIndex=SaveServerButton;
  model.serverAddress="nas.home/Family";model.serverUser="guest-downloads";
  buttons(XINPUT_GAMEPAD_A);
