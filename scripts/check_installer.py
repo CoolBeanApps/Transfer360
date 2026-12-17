@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the shipped YAML bootstrap outside Docker, using real file bytes."""
 from pathlib import Path
-import hashlib,io,json,os,socket,subprocess,sys,tempfile,time,urllib.request,zipfile
+import hashlib,io,json,os,re,socket,subprocess,sys,tempfile,time,urllib.request,zipfile
 import yaml
 root=Path(__file__).resolve().parents[1]
 compose=yaml.safe_load((root/'dist/Transfer360-ZimaOS.yml').read_text())
@@ -58,15 +58,17 @@ with tempfile.TemporaryDirectory(prefix='transfer360-installer-') as t:
  finally:
   if process is not None:stop(process)
 compiled=(root/'build/default.xex').is_file() and (root/'build/build.json').is_file()
-package=root/'dist'/('Transfer360-v0.2.4-dev.1.zip' if compiled else 'Transfer360-v0.2.4-dev.1-bridge-preview.zip')
+version=re.search(r'^#define TRANSFER360_VERSION "([^"]+)"', (root/'native/core.h').read_text(), re.M).group(1)
+package=root/'dist'/f'Transfer360-v{version}{"" if compiled else "-bridge-preview"}.zip'
 with zipfile.ZipFile(package) as z:
  assert z.testzip() is None
- prefix='Transfer360-v0.2.4-dev.1/'
+ prefix=f'Transfer360-v{version}/'
  source=z.read(prefix+'Source/Transfer360-Source.zip')
  with zipfile.ZipFile(io.BytesIO(source)) as src:
   assert src.testzip() is None
   assert 'Transfer360-Source/relay/oauth_relay.py' in src.namelist()
-  for file in ['bridge/bug_reports.py','bridge/release_installer.py','native/update_install.h','native/updater.cpp','.gitignore']:
+  for file in ['bridge/bug_reports.py','bridge/release_installer.py','native/update_install.h','native/updater.cpp',
+               'native/smb.cpp','vendor/libsmb2/LICENCE-LGPL-2.1.txt','.gitignore']:
    assert 'Transfer360-Source/'+file in src.namelist()
  assert 'TRANSFER360_GOOGLE_RELAY' in z.read(prefix+'ZimaOS/Transfer360-ZimaOS.yml').decode()
  if compiled:

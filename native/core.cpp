@@ -1,6 +1,12 @@
 #include "core.h"
 #include <cctype>
 namespace t360 {
+const char* const keyboardPages[]={
+ "1234567890" "qwertyuiop" "asdfghjkl;" "zxcvbnm,./",
+ "1234567890" "QWERTYUIOP" "ASDFGHJKL:" "ZXCVBNM<>?",
+ "!@#$%^&*()" "-_+=[]{}~`" "\\|\"':;<>?/" " .,@#$%^&*"
+};
+const int fileRows=6,transferRows=4;
 std::string num(U64 n){char b[40];
 #ifdef TRANSFER360_HOST
 sprintf(b,"%llu",n);
@@ -49,10 +55,16 @@ bool navigate(Model& m,int d) {
  if(m.quitConfirm)return false;
  if(m.googleOverlay)return false;
  if(m.keyboard){
-  if(d==1)m.keyIndex=(m.keyIndex+9)%12;
-  if(d==2)m.keyIndex=(m.keyIndex+3)%12;
-  if(d==3)m.keyIndex=(m.keyIndex/3)*3+(m.keyIndex+2)%3;
-  if(d==4)m.keyIndex=(m.keyIndex/3)*3+(m.keyIndex+1)%3;
+  int columns=m.keyboard==PairingCode?3:10, count=columns*4;
+  if(d==1)m.keyIndex=(m.keyIndex+count-columns)%count;
+  if(d==2)m.keyIndex=(m.keyIndex+columns)%count;
+  if(d==3)m.keyIndex=(m.keyIndex/columns)*columns+(m.keyIndex+columns-1)%columns;
+  if(d==4)m.keyIndex=(m.keyIndex/columns)*columns+(m.keyIndex+1)%columns;
+  return false;
+ }
+ if(m.companionOpen){
+  if(d==1&&m.companionIndex>BridgeAddressField)--m.companionIndex;
+  if(d==2&&m.companionIndex<GoogleButton)++m.companionIndex;
   return false;
  }
  if(m.sidebarFocus){
@@ -74,14 +86,13 @@ bool navigate(Model& m,int d) {
   if(d==1&&m.queueIndex>=0)--m.queueIndex;
   if(d==2&&m.queueIndex<(int)m.jobs.size()-1)++m.queueIndex;
  }else if(m.tab==2){
-  if(d==1&&m.connectionIndex>=2)m.connectionIndex-=2;
-  if(d==2&&m.connectionIndex<2)m.connectionIndex+=2;
-  if(d==3){if(m.connectionIndex%2)--m.connectionIndex;else m.sidebarFocus=true;}
-  if(d==4&&m.connectionIndex%2==0)++m.connectionIndex;
+  if(d==1&&m.connectionIndex>AddressField)--m.connectionIndex;
+  if(d==2&&m.connectionIndex<ConnectButton)++m.connectionIndex;
+  if(d==3)m.sidebarFocus=true;
  }else{
   if(d==3){if(m.settingsIndex==0)m.colorFocus=std::max(0,m.colorFocus-1);else m.sidebarFocus=true;}
   if(d==1&&m.settingsIndex>0)--m.settingsIndex;
-  if(d==2&&m.settingsIndex<4)++m.settingsIndex;
+  if(d==2&&m.settingsIndex<CompanionSettings)++m.settingsIndex;
   if(m.settingsIndex==0&&d==4)m.colorFocus=std::min(3,m.colorFocus+1);
  }
  return false;
@@ -89,22 +100,31 @@ bool navigate(Model& m,int d) {
 
 Model makeFrameModel(const Model&s){
  Model m;
- m.host=s.host;m.key="";m.remotePath=s.remotePath;m.localPath=s.localPath;m.destination=s.destination;m.status=s.status;m.serverName=s.serverName;m.localIP=s.localIP;
+ m.host=s.host;m.remotePath=s.remotePath;m.localPath=s.localPath;m.destination=s.destination;m.status=s.status;
+ m.serverAddress=s.serverAddress;m.serverUser=s.serverUser;m.signedInUser=s.signedInUser;m.passwordSet=s.passwordSet;
+ m.direct=s.direct;m.smbConnected=s.smbConnected;m.companionOpen=s.companionOpen;m.companionIndex=s.companionIndex;
  m.port=s.port;m.tab=s.tab;m.pane=s.pane;m.connectionIndex=s.connectionIndex;m.settingsIndex=s.settingsIndex;m.accent=s.accent;
  m.busy=s.busy;m.paired=s.paired;m.pauseAll=s.pauseAll;m.quitConfirm=s.quitConfirm;m.sidebarFocus=s.sidebarFocus;m.freeBytes=s.freeBytes;
- m.keyboard=s.keyboard;m.keyIndex=s.keyIndex;m.input=s.input;m.totalJobs=(int)s.jobs.size();m.totalActive=0;
+ m.keyboard=s.keyboard;m.keyIndex=s.keyIndex;m.keyPage=s.keyPage;m.input=s.input;m.keyboardError=s.keyboardError;m.totalJobs=(int)s.jobs.size();m.totalActive=0;
  m.googleOverlay=s.googleOverlay;m.googleLink=s.googleLink;m.googleStatus=s.googleStatus;m.googleQR=s.googleQR;
  m.updateState=s.updateState;m.updateVersion=s.updateVersion;
  m.updateDialog=s.updateDialog;m.updateProgress=s.updateProgress;
  m.reportState=s.reportState;m.reportId=s.reportId;m.reportLink=s.reportLink;m.reportQR=s.reportQR;
  m.colorFocus=s.colorFocus;m.xbbm=s.xbbm;m.reportDate=s.reportDate;m.reportPhoneSaved=s.reportPhoneSaved;m.reportTxtSaved=s.reportTxtSaved;
  for(size_t i=0;i<s.jobs.size();++i)if(s.jobs[i].state==0||s.jobs[i].state==1)++m.totalActive;
- int start=s.remoteIndex>=8?s.remoteIndex-7:0;
- for(int i=start;i<(int)s.remote.size()&&i<start+8;++i)m.remote.push_back(s.remote[i]);m.remoteIndex=s.remoteIndex-start;
- start=s.localIndex>=8?s.localIndex-7:0;
- for(int i=start;i<(int)s.local.size()&&i<start+8;++i)m.local.push_back(s.local[i]);m.localIndex=s.localIndex-start;
- start=s.queueIndex>=4?s.queueIndex-3:0;
- for(int i=start;i<(int)s.jobs.size()&&i<start+4;++i)m.jobs.push_back(s.jobs[i]);m.queueIndex=s.queueIndex-start;
+ int start=std::max(0,s.remoteIndex-fileRows+1);
+ for(int i=start;i<(int)s.remote.size()&&i<start+fileRows;++i)m.remote.push_back(s.remote[i]);
+ m.remoteIndex=s.remoteIndex-start;
+ start=std::max(0,s.localIndex-fileRows+1);
+ for(int i=start;i<(int)s.local.size()&&i<start+fileRows;++i)m.local.push_back(s.local[i]);
+ m.localIndex=s.localIndex-start;
+ start=std::max(0,s.queueIndex-transferRows+1);
+ for(int i=start;i<(int)s.jobs.size()&&i<start+transferRows;++i){
+  const Job& j=s.jobs[i];Job view;
+  view.name=j.name;view.error=j.error;view.phase=j.phase;view.state=j.state;view.size=j.size;view.done=j.done;view.speed=j.speed;
+  m.jobs.push_back(view);
+ }
+ m.queueIndex=s.queueIndex-start;
  return m;
 }
 

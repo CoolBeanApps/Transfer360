@@ -18,18 +18,21 @@ int main(){
  for(int i=0;i<4;++i){assert(menu.tab==order[i]&&sidebarPosition(menu.tab)==i);if(i<3)navigate(menu,2);}
  navigate(menu,2);assert(menu.tab==3);navigate(menu,1);assert(menu.tab==1);navigate(menu,1);assert(menu.tab==0);navigate(menu,1);assert(menu.tab==2);navigate(menu,1);assert(menu.tab==2);
  navigate(menu,4);assert(!menu.sidebarFocus&&!enterPage(menu));
- // Connection is a spatial grid: down stays in the same column.
- navigate(menu,2);assert(menu.connectionIndex==2);navigate(menu,4);assert(menu.connectionIndex==3);
- navigate(menu,1);assert(menu.connectionIndex==1);navigate(menu,3);assert(menu.connectionIndex==0&&!menu.sidebarFocus);
- navigate(menu,3);assert(menu.sidebarFocus);
+ // The sign-in fields and Connect form one vertical column.
+ for(int i=UserField;i<=ConnectButton;++i){navigate(menu,2);assert(menu.connectionIndex==i);}
+ navigate(menu,2);assert(menu.connectionIndex==ConnectButton);
+ navigate(menu,4);assert(menu.connectionIndex==ConnectButton);
+ navigate(menu,1);assert(menu.connectionIndex==PasswordField);
+ navigate(menu,3);assert(menu.sidebarFocus&&menu.connectionIndex==PasswordField);
  menu.tab=3;enterPage(menu);int accent=menu.accent;
  for(int i=1;i<4;++i){navigate(menu,4);assert(menu.colorFocus==i&&menu.accent==accent&&!menu.sidebarFocus);}
  navigate(menu,4);assert(menu.colorFocus==3);assert(applyAccent(menu)&&menu.accent==3);
  for(int i=2;i>=0;--i){navigate(menu,3);assert(menu.colorFocus==i&&menu.accent==3&&!menu.sidebarFocus);}
  navigate(menu,3);assert(!menu.sidebarFocus&&menu.colorFocus==0&&menu.accent==3);applyAccent(menu);assert(menu.accent==0);
- // Appearance, refresh, connection, updates, report are all vertical rows.
- for(int row=1;row<=4;++row){navigate(menu,2);assert(menu.settingsIndex==row);}
- navigate(menu,2);assert(menu.settingsIndex==4);navigate(menu,1);assert(menu.settingsIndex==3);
+ // Settings follows the on-screen row order.
+ for(int row=1;row<=CompanionSettings;++row){navigate(menu,2);assert(menu.settingsIndex==row);}
+ navigate(menu,2);assert(menu.settingsIndex==CompanionSettings);
+ navigate(menu,1);navigate(menu,1);assert(menu.settingsIndex==AppUpdates);
  navigate(menu,3);assert(menu.sidebarFocus);
  // Modal controls consume input and follow the visible row / grid positions.
  menu.sidebarFocus=false;menu.xbbm.page=XBBM::Updates;menu.xbbm.focus=0;
@@ -43,15 +46,19 @@ int main(){
  menu.xbbm.page=XBBM::History;menu.xbbm.focus=0;assert(XBBM::activate(menu.xbbm)==XBBM::CloseModule);
  XBBM::Release release;release.version="0.2.2-dev.1";menu.xbbm.history.push_back(release);assert(XBBM::activate(menu.xbbm)==XBBM::PreviousSelected);navigate(menu,2);assert(XBBM::activate(menu.xbbm)==XBBM::CloseModule);
  menu.xbbm.page=XBBM::Closed;
- menu.sidebarFocus=false;menu.keyboard=2;menu.keyIndex=0;
+ menu.sidebarFocus=false;menu.keyboard=PairingCode;menu.keyIndex=0;
  navigate(menu,3);assert(menu.keyIndex==2&&!menu.sidebarFocus);
+ menu.keyboard=ServerPassword;menu.keyIndex=0;
+ navigate(menu,3);assert(menu.keyIndex==9&&!menu.sidebarFocus);
+ navigate(menu,2);assert(menu.keyIndex==19);
+ for(int i=0;i<3;++i)assert(std::string(keyboardPages[i]).size()==40);
  menu.keyboard=0;menu.quitConfirm=true;navigate(menu,3);assert(!menu.sidebarFocus);
  Model large;large.remoteIndex=9999;large.localIndex=9999;large.queueIndex=9999;
  for(int i=0;i<10000;++i){Entry e;e.name="Entry "+num((U64)i);e.path="local/"+e.name;large.remote.push_back(e);large.local.push_back(e);Job j;j.name=e.name;j.state=0;large.jobs.push_back(j);}
  Model frame=makeFrameModel(large);
- assert(frame.remote.size()==8&&frame.local.size()==8&&frame.jobs.size()==4);
- assert(frame.remoteIndex==7&&frame.localIndex==7&&frame.queueIndex==3);
- assert(frame.remote[7].name=="Entry 9999"&&frame.jobs[3].name=="Entry 9999");
+ assert(frame.remote.size()==fileRows&&frame.local.size()==fileRows&&frame.jobs.size()==transferRows);
+ assert(frame.remoteIndex==fileRows-1&&frame.localIndex==fileRows-1&&frame.queueIndex==transferRows-1);
+ assert(frame.remote.back().name=="Entry 9999"&&frame.jobs.back().name=="Entry 9999");
  assert(frame.totalJobs==10000&&frame.totalActive==10000);
  large.updateState=3;large.updateVersion="0.2.1-dev.2";frame=makeFrameModel(large);
  assert(frame.updateState==3&&frame.updateVersion=="0.2.1-dev.2");

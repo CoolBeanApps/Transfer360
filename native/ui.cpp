@@ -9,101 +9,193 @@ static void icon(Painter&p,float x,float y,int type,unsigned c){
  else if(type==3){p.box(x,y+3,26,18,c,3);p.box(x+2,y+5,22,14,panel,1);p.line(x+7,y+26,x+19,y+26,c,2);}
  else{p.box(x+1,y+2,24,24,c,7);p.box(x+7,y+8,12,12,panel,5);}
 }
-static void hint(Painter&p,float x,const std::string&key,const std::string&label,unsigned a){p.box(x,671,38,30,0xff203442,8);p.text(x+7,675,key,18,a,34);p.text(x+49,675,label,18,muted,220);}
-static void action(Painter&p,float x,float y,float w,float h,const std::string&label,bool focus,unsigned a,const std::string&detail=""){
- p.box(x,y,w,h,focus?white:edge,14);p.box(x+2,y+2,w-4,h-4,focus?0xff213d49:panel,12);
- p.text(x+20,y+(detail.empty()?12:10),label,21,focus?white:muted,w-40);
- if(!detail.empty())p.text(x+20,y+40,detail,18,muted,w-40);
- if(focus)p.box(x+1,y+14,3,h-28,a,1);
+static const float left=322,right=1224,width=right-left;
+
+static void hint(Painter& p,float x,const std::string& key,const std::string& label,unsigned a){
+ const float w=key.size()>2?60:36;
+ p.box(x,638,w,29,0xff203442,6);
+ p.text(x+8,643,key,16,a,w-10);
+ p.text(x+w+10,643,label,18,muted,180);
 }
-static void shell(Painter&p,const Model&m,unsigned a){
- p.box(0,0,1280,720,bg);p.box(0,0,220,720,0xff0d1822);p.box(219,0,1,720,edge);
- p.box(24,30,32,34,0xff1d4a43,10);p.line(31,41,47,41,a,2);p.line(42,36,47,41,a,2);p.line(47,41,42,46,a,2);p.line(47,53,31,53,a,2);p.line(31,53,36,48,a,2);p.line(31,53,36,58,a,2);
- p.text(68,32,"Transfer",22,white,110);p.text(159,32,"360",22,a,57);
- const char*labels[]={"Browse files","Transfers","Connection","Settings"};
- for(int position=0;position<4;++position){int tab=sidebarTab(position);float y=126+position*65.0f;bool selected=m.tab==tab;
-  if(selected){p.box(12,y,196,50,m.sidebarFocus?white:0xff23404e,14);p.box(14,y+2,192,46,0xff23404e,12);p.box(14,y+15,3,20,a,1);}
-  icon(p,31,y+12,tab==0?0:tab==1?2:tab==2?3:4,selected?a:muted);p.text(72,y+12,labels[tab],20,selected?white:muted,129);
- }
- p.box(25,430,169,1,edge);p.text(28,449,"LOCATIONS",16,muted,175);
- p.box(30,490,9,9,m.paired?a:muted,4);p.text(50,482,"Companion",18,white,155);
- p.box(30,533,9,9,a,4);p.text(50,525,"Xbox storage",18,white,155);
- p.box(22,570,177,54,0xff18372f,14);p.text(35,582,m.paired?"Companion paired":"Not paired yet",16,m.paired?a:muted,156);
- p.text(27,643,"v" TRANSFER360_VERSION,16,muted,185);p.text(27,673,"LB  Menu",18,muted,175);
- p.text(252,43,std::string("Transfer360  /  ")+labels[m.tab],20,muted,720);
- p.box(1044,33,208,44,0xff18372f,20);p.text(1061,44,m.paired?"Companion paired":"Connection needed",18,m.paired?a:muted,184);
- p.box(240,105,1012,525,panel,24);
+static void action(Painter& p,float x,float y,float w,float h,const std::string& label,bool focus,unsigned a){
+ p.box(x,y,w,h,focus?a:edge,9);
+ p.box(x+1,y+1,w-2,h-2,focus?0xff223744:panel,8);
+ p.text(x+18,y+(h-25)/2,label,20,focus?white:muted,w-36);
 }
-static void heading(Painter&p,const std::string&title,const std::string&subtitle){p.text(272,128,title,32,white,930);p.text(273,179,subtitle,18,muted,930);}
-void draw(Painter&p,const Model&m,unsigned long tick){
- unsigned a=accents[m.accent%4];shell(p,m,a);
- if(m.tab==0){
-  heading(p,"Browse files","Choose a server item. Your Xbox destination stays beside it.");
-  for(int pane=0;pane<2;++pane){float x=pane?758.0f:272.0f,w=466;bool focus=!m.sidebarFocus&&m.pane==pane;
-   p.box(x,223,w,326,focus?white:edge,16);p.box(x+2,225,w-4,322,panel,14);
-   icon(p,x+20,242,pane?3:0,a);p.text(x+63,238,pane?"Xbox destination":"On your server",22,white,385);
-   std::string path=pane?(m.localPath.empty()?"Available drives":m.localPath):(m.remotePath.empty()?"All sources":m.remotePath);
-   p.text(x+20,274,path,18,muted,425);p.box(x+1,307,w-2,1,edge);
-   if(pane&&m.pane==0){
-    p.text(x+24,329,"DOWNLOAD DESTINATION",16,muted,415);p.text(x+24,367,m.destination.empty()?"Choose an Xbox folder":m.destination,22,white,416);
-    p.text(x+24,410,m.freeBytes?bytes(m.freeBytes)+" available":"Choose a destination before downloading.",18,muted,416);
-    action(p,x+22,466,422,52,"Right: browse Xbox folders",false,a);
-   }else{
-    const std::vector<Entry>&v=pane?m.local:m.remote;int selected=pane?m.localIndex:m.remoteIndex,start=selected>=6?selected-5:0;
-    if(v.empty())p.text(x+22,348,pane?"No folders available.":m.busy?"Loading files...":m.paired?"This folder is empty.":"Pair your companion in Connection.",18,muted,424);
-    for(int row=0;row<6&&start+row<(int)v.size();++row){const Entry&e=v[start+row];float y=318+row*36.0f;bool hit=start+row==selected;
-     if(hit)p.box(x+10,y-1,w-20,35,focus?0xff294b59:0xff1d303d,8);
-     icon(p,x+20,y+3,e.dir?0:1,hit&&focus?a:muted);p.text(x+58,y+5,e.name,18,hit?white:muted,290);
-     if(!e.dir)p.text(x+w-95,y+6,bytes(e.size),16,muted,80);else p.text(x+w-29,y+5,">",18,muted,20);
-    }
-   }
+static void shell(Painter& p,const Model& m,unsigned a){
+ p.box(0,0,1280,720,bg);
+ p.box(0,0,272,720,0xff0e1923);
+ p.box(272,50,1,619,edge);
+ p.box(52,54,33,35,0xff1d3d3e,8);
+ p.line(60,65,77,65,a,2);p.line(73,61,77,65,a,2);p.line(77,65,73,69,a,2);
+ p.line(77,78,60,78,a,2);p.line(64,74,60,78,a,2);p.line(60,78,64,82,a,2);
+ p.text(98,55,"Transfer360",24,white,151);
+ const char* labels[]={"Browse","Transfers","Connection","Settings"};
+ for(int position=0;position<4;++position){
+  const int tab=sidebarTab(position);
+  const float y=145+position*62.0f;
+  const bool selected=m.tab==tab;
+  if(selected){
+   p.box(49,y,192,49,m.sidebarFocus?a:0xff223543,9);
+   p.box(51,y+2,188,45,0xff223543,7);
   }
-  p.box(272,565,952,48,0xff193d35,12);p.text(291,577,"Download to: "+(m.destination.empty()?"Choose an Xbox folder":m.destination),18,white,850);
-  hint(p,252,"A","Open",a);hint(p,405,"X","Refresh",a);hint(p,590,"RB","Download",a);hint(p,790,"Y","Destination",a);hint(p,1040,"B","Parent",a);
- }else if(m.tab==1){
-  heading(p,"Transfers","Download progress, pause, resume and retry.");
-  action(p,272,217,330,50,m.pauseAll?"Resume all downloads":"Pause all downloads",!m.sidebarFocus&&m.queueIndex<0,a);
-  p.text(638,231,num((U64)(m.totalJobs>=0?m.totalJobs:m.jobs.size()))+" transfers",20,muted,540);
-  if(m.jobs.empty()){p.text(510,346,"No transfers queued.",28,white,640);p.text(421,399,"Select a file in Browse files, then press RB.",20,muted,740);}
-  int start=m.queueIndex>=4?m.queueIndex-3:0;for(int row=0;row<4&&start+row<(int)m.jobs.size();++row){const Job&j=m.jobs[start+row];float y=282+row*80.0f;bool hit=!m.sidebarFocus&&m.queueIndex==start+row;
-   p.box(272,y,952,73,hit?white:edge,13);p.box(274,y+2,948,69,hit?0xff203b48:panel,11);
-   p.text(292,y+7,j.name,20,white,655);p.text(1000,y+9,j.state==1&&!j.phase.empty()?j.phase:jobLabel(j.state),18,j.state==4?0xffffaaaa:a,205);
-   p.box(292,y+37,752,4,edge,2);double fraction=j.size?std::min(1.0,(double)j.done/j.size):j.state==3?1:0;p.box(292,y+37,(float)(752*fraction),4,a,2);
-   p.text(292,y+46,j.state==4?j.error:bytes(j.done)+" / "+bytes(j.size)+(j.speed>0?"   "+bytes((U64)j.speed)+"/s":""),16,muted,895);
-  }
-  hint(p,252,"A","Pause / retry",a);hint(p,503,"X","Cancel",a);hint(p,700,"Y","Clear finished",a);hint(p,1000,"ST","Pause all",a);
- }else if(m.tab==2){
-  heading(p,"Connect your Xbox","Pair with the Transfer360 companion running on your ZimaOS server.");
-  p.box(272,225,952,90,0xff1c3b38,16);icon(p,293,248,3,a);p.text(339,239,m.host.empty()?"No ZimaOS server selected":m.serverName.empty()?"Transfer360 companion":m.serverName,22,white,847);
-  p.text(339,275,m.host.empty()?"Search your local network or enter your server's IP address.":"http://"+m.host+":"+num((U64)m.port),18,muted,845);
-  action(p,272,338,466,78,"Find my ZimaOS server",!m.sidebarFocus&&m.connectionIndex==0,a,"Searches your local network for Transfer360.");
-  action(p,758,338,466,78,"Enter server address",!m.sidebarFocus&&m.connectionIndex==1,a,"Use the IP address shown in ZimaOS.");
-  action(p,272,434,466,78,m.paired?"Enter a new pairing code":"Enter pairing code",!m.sidebarFocus&&m.connectionIndex==2,a,"Get the code from the Transfer360 dashboard.");
-  action(p,758,434,466,78,"Connect Google Drive",!m.sidebarFocus&&m.connectionIndex==3,a,"Scan a QR code and sign in on your phone.");
-  p.text(274,546,"Find my ZimaOS server only finds companions on your home network.",18,muted,930);
-  p.text(274,580,"Open the Transfer360 tile in ZimaOS to get its six-digit pairing code.",18,muted,930);
-  hint(p,252,"A","Select",a);hint(p,465,"B","Menu",a);
- }else{
-  heading(p,"Settings","Appearance, connection, application updates and bug reports.");
-  p.box(272,219,952,113,edge,16);p.box(274,221,948,109,panel,14);p.text(292,231,"Appearance",20,white,860);
-  const char*names[]={"Mint","Ocean","Violet","Amber"};for(int i=0;i<4;++i){float x=292+i*224.0f;bool focus=!m.sidebarFocus&&m.settingsIndex==0&&m.colorFocus==i;
-   p.box(x,273,214,43,focus?white:m.accent==i?accents[i]:edge,10);p.box(x+2,275,210,39,0xff1d303f,8);p.box(x+14,289,12,12,accents[i],6);
-   p.text(x+39,282,names[i],20,white,104);if(m.accent==i)p.text(x+153,284,"On",18,accents[i],50);
-  }
-  const char*labels[]={"Refresh files and storage","Connection settings","Application updates","Report a bug"};
-  std::string details[]={"Recheck folders and free space",m.host.empty()?"Pair your ZimaOS companion":m.host,"XBBM / GitHub releases","XBBM / private phone form"};
-  for(int i=0;i<4;++i){float y=350+i*59.0f;action(p,272,y,952,49,labels[i],!m.sidebarFocus&&m.settingsIndex==i+1,a);p.text(779,y+15,details[i],18,muted,420);}
-  p.text(274,598,"Left/Right chooses a color. A applies it. LB returns to the menu.",18,muted,930);
-  hint(p,252,"A",m.settingsIndex==0?"Apply color":"Select",a);hint(p,520,"B","Menu",a);
+  icon(p,64,y+11,tab==0?0:tab==1?2:tab==2?3:4,selected?a:muted);
+  p.text(104,y+11,labels[tab],20,selected?white:muted,127);
  }
- if(!m.status.empty())p.text(254,640,m.status,18,m.status.find("Error")==0?0xffffaaaa:muted,989);
- if(m.busy){float phase=(float)(tick%1000)/1000;for(int i=0;i<6;++i){float v=phase+(float)i/6;p.box(1214+cos(v*6.28318f)*8,93+sin(v*6.28318f)*8,3,3,a,1);}}
- if(m.sidebarFocus){p.box(240,666,1012,49,bg);hint(p,252,"A","Open page",a);hint(p,518,"LB","Return to page",a);}
+ p.text(52,641,"v" TRANSFER360_VERSION,16,muted,180);
+ p.text(left,53,labels[m.tab],30,white,width);
+}
+static void field(Painter& p,float x,float y,float w,const std::string& label,
+                  const std::string& value,const std::string& placeholder,bool focus,unsigned a){
+ action(p,x,y,w,56,label,focus,a);
+ p.text(x+248,y+15,value.empty()?placeholder:value,20,value.empty()?muted:white,w-288);
+ if(focus)p.text(x+w-31,y+15,">",20,a,20);
+}
+static void connection(Painter& p,const Model& m,unsigned a){
+ p.text(left,102,"SMB file sharing",18,muted,width);
+ const bool focused=!m.sidebarFocus;
+ const float w=658;
+ field(p,left,148,w,"Server IP address",m.serverAddress,"192.168.1.20",focused&&m.connectionIndex==AddressField,a);
+ field(p,left,219,w,"Username",m.serverUser,"",focused&&m.connectionIndex==UserField,a);
+ field(p,left,290,w,"Password",m.passwordSet?"********":"","",focused&&m.connectionIndex==PasswordField,a);
+ action(p,left,383,180,49,"Connect",focused&&m.connectionIndex==ConnectButton,a);
+ if(m.smbConnected&&m.direct&&m.passwordSet&&m.serverUser==m.signedInUser)
+  p.text(left+207,395,"Signed in",18,a,420);
+ hint(p,left,"A",m.connectionIndex==ConnectButton?"Connect":"Edit",a);
+ hint(p,493,"B","Menu",a);
+}
+static void browse(Painter& p,const Model& m,unsigned a){
+ const float w=(width-22)/2;
+ for(int pane=0;pane<2;++pane){
+  const float x=left+pane*(w+22);
+  const bool focus=!m.sidebarFocus&&m.pane==pane;
+  p.box(x,119,w,382,focus?a:edge,11);
+  p.box(x+1,120,w-2,380,panel,10);
+  const char* title=pane?"Xbox storage":m.direct?"Server":"Companion";
+  p.text(x+18,137,title,22,white,w-38);
+  const std::string path=pane?(m.localPath.empty()?"Drives":m.localPath):
+      (m.remotePath.empty()?(m.direct?"Shares":"Sources"):m.remotePath);
+  p.text(x+18,171,path,18,muted,w-38);
+  p.box(x+18,204,w-36,1,edge);
+  const std::vector<Entry>& entries=pane?m.local:m.remote;
+  const int selected=pane?m.localIndex:m.remoteIndex;
+  const int start=std::max(0,selected-fileRows+1);
+  if(entries.empty())
+   p.text(x+18,232,pane?"Empty":m.busy?"Loading...":m.serverReady()?"Empty":"Sign in under Connection",18,muted,w-36);
+  for(int row=0;row<fileRows&&start+row<(int)entries.size();++row){
+   const Entry& entry=entries[start+row];
+   const float y=213+row*43.0f;
+   const bool hit=start+row==selected;
+   if(hit)p.box(x+8,y,w-16,39,focus?0xff284451:0xff1c303d,7);
+   icon(p,x+18,y+6,entry.dir?0:1,hit&&focus?a:muted);
+   p.text(x+57,y+8,entry.name,18,hit?white:muted,entry.dir?w-94:w-162);
+   if(entry.dir)p.text(x+w-32,y+8,">",18,muted,20);
+   else p.text(x+w-97,y+10,bytes(entry.size),16,muted,83);
+  }
+ }
+ p.text(left,527,"Download to",18,muted,125);
+ p.text(left+128,525,m.destination.empty()?"Choose an Xbox folder":m.destination,20,white,544);
+ if(m.freeBytes)p.text(1040,527,bytes(m.freeBytes)+" free",18,muted,184);
+ hint(p,left,"A","Open",a);hint(p,450,"X","Refresh",a);
+ if(m.pane==0)hint(p,595,"RB","Download",a);
+ else hint(p,595,"Y","Set destination",a);
+ hint(p,821,"B","Back",a);hint(p,950,"LB","Menu",a);
+}
+static void transfers(Painter& p,const Model& m,unsigned a){
+ action(p,left,119,212,44,m.pauseAll?"Resume all":"Pause all",!m.sidebarFocus&&m.queueIndex<0,a);
+ if(m.jobs.empty())p.text(left,213,"No transfers queued",22,muted,width);
+ const int start=std::max(0,m.queueIndex-transferRows+1);
+ for(int row=0;row<transferRows&&start+row<(int)m.jobs.size();++row){
+  const Job& job=m.jobs[start+row];
+  const float y=179+row*91.0f;
+  const bool focus=!m.sidebarFocus&&m.queueIndex==start+row;
+  p.box(left,y,width,76,focus?a:edge,9);
+  p.box(left+1,y+1,width-2,74,focus?0xff213744:panel,8);
+  p.text(left+18,y+9,job.name,20,white,651);
+  const std::string state=job.state==1&&!job.phase.empty()?job.phase:jobLabel(job.state);
+  p.text(left+692,y+11,state,18,job.state==4?0xffffaaaa:a,193);
+  const double fraction=job.size?std::min(1.0,(double)job.done/job.size):job.state==3?1:0;
+  p.box(left+18,y+40,width-36,3,edge,1);
+  p.box(left+18,y+40,(float)((width-36)*fraction),3,a,1);
+  p.text(left+18,y+49,job.state==4?job.error:
+      bytes(job.done)+" / "+bytes(job.size)+(job.speed>0?"   "+bytes((U64)job.speed)+"/s":""),16,muted,width-36);
+ }
+ hint(p,left,"A","Pause / resume",a);hint(p,549,"X","Cancel",a);
+ hint(p,711,"Y","Clear finished",a);hint(p,934,"Start","Pause all",a);
+}
+static void settings(Painter& p,const Model& m,unsigned a){
+ p.text(left,113,"Accent color",20,white,width);
+ const char* names[]={"Mint","Ocean","Violet","Amber"};
+ for(int i=0;i<4;++i){
+  const float x=left+i*166.0f;
+  const bool focus=!m.sidebarFocus&&m.settingsIndex==Appearance&&m.colorFocus==i;
+  p.box(x,150,152,47,focus?a:m.accent==i?accents[i]:edge,9);
+  p.box(x+1,151,150,45,focus?0xff263a48:panel,8);
+  p.box(x+15,168,12,12,accents[i],6);
+  p.text(x+39,161,names[i],20,white,93);
+ }
+ const char* labels[]={"Refresh files and storage","Connection settings","Check for updates","Report a bug","Companion"};
+ for(int i=0;i<5;++i)
+  action(p,left,225+i*65.0f,650,49,labels[i],!m.sidebarFocus&&m.settingsIndex==i+1,a);
+ hint(p,left,"A",m.settingsIndex==Appearance?"Apply color":"Open",a);
+ hint(p,548,"B","Menu",a);
+}
+static void companion(Painter& p,const Model& m,unsigned a){
+ p.box(0,0,1280,720,0xe9000000);
+ p.box(293,100,694,520,panel,17);
+ p.text(327,131,"Companion",30,white,622);
+ const std::string address=m.host.empty()?"":m.host+":"+num(m.port);
+ field(p,327,200,625,"Companion IP address",address,"192.168.1.20:8100",m.companionIndex==BridgeAddressField,a);
+ const char* labels[]={"Enter pairing code","Browse companion files","Connect Google Drive"};
+ for(int i=0;i<3;++i)action(p,327,271+i*68.0f,625,53,labels[i],m.companionIndex==i+1,a);
+ if(!m.status.empty())p.text(327,489,m.status,18,muted,625);
+ p.text(327,550,"A Select     B Close",18,muted,625);
+}
+static void keyboard(Painter& p,const Model& m,unsigned a){
+ p.box(0,0,1280,720,0xeb000000);
+ p.box(210,105,860,513,panel,17);
+ const char* labels[]={"","Server IP address","Username","Password","Companion IP address","Pairing code"};
+ p.text(247,134,labels[m.keyboard],28,white,790);
+ p.box(247,182,786,56,bg,8);
+ const std::string tail=m.input.size()>42?"..."+m.input.substr(m.input.size()-42):m.input;
+ std::string input=tail.empty()?"_":tail;
+ p.text(264,196,input,22,a,751);
+ const bool numeric=m.keyboard==PairingCode;
+ const char* keys=numeric?"123456789 0 ":keyboardPages[m.keyPage];
+ const int columns=numeric?3:10;
+ for(int k=0;k<columns*4;++k){
+  const float x=(numeric?525.0f:248.0f)+(k%columns)*79.0f;
+  const float y=258+(k/columns)*54.0f;
+  const bool focus=k==m.keyIndex;
+  p.box(x,y,73,45,focus?a:edge,7);
+  p.box(x+1,y+1,71,43,focus?0xff284652:bg,6);
+  p.text(x+28,y+9,std::string(1,keys[k]),21,focus?white:muted,30);
+ }
+ const char* pages[]={"Lowercase","Uppercase","Symbols"};
+ if(!m.keyboardError.empty())p.text(247,496,m.keyboardError,18,0xffffaaaa,786);
+ else if(!numeric)p.text(247,496,pages[m.keyPage],18,a,786);
+ p.text(247,558,numeric?"A Type     X Delete     Start Done     B Cancel":
+       "A Type     X Delete     Y Case / symbols     RB Space     Start Done     B Cancel",18,muted,789);
+}
+void draw(Painter& p,const Model& m,unsigned long tick){
+ const unsigned a=accents[m.accent%4];
+ shell(p,m,a);
+ if(m.tab==0)browse(p,m,a);
+ else if(m.tab==1)transfers(p,m,a);
+ else if(m.tab==2)connection(p,m,a);
+ else settings(p,m,a);
+ if(!m.status.empty())p.text(left,583,m.status,18,m.status.find("Error")==0?0xffffaaaa:muted,width);
+ if(m.busy){
+  const float phase=(float)(tick%1000)/1000;
+  for(int i=0;i<6;++i){float v=phase+(float)i/6;p.box(1208+cos(v*6.28318f)*8,74+sin(v*6.28318f)*8,3,3,a,1);}
+ }
+ if(m.sidebarFocus){
+  p.box(left,635,width,36,bg);
+  hint(p,left,"A","Open page",a);
+ }
  if(m.xbbm.page){XBBM::Config config("Transfer360",TRANSFER360_VERSION,"CoolBeanApps/Transfer360","https://coolbeanapps.lol");XBBM::View v;v.available=m.updateVersion;v.updateState=m.updateState;v.status="The Xbox checks GitHub over the Internet.";v.progress=m.updateProgress;v.paired=m.paired;v.reportId=m.reportId;v.reportState=m.reportState;v.reportStatus=m.reportState==5?m.status:m.reportState==2?"Sending selected Xbox diagnostics...":m.reportState==6?"This link expired. Close and reopen Report a bug.":m.reportState==4?"Report received. Thank you!":m.paired?"Scan the QR on your phone and describe the issue.":"Phone form ready. Pair the companion to send Xbox diagnostics.";v.phoneSaved=m.reportPhoneSaved;v.txtSaved=m.reportTxtSaved;v.qr=m.reportQR;XBBM::draw(p,config,m.xbbm,v,a);}
- if(m.keyboard){p.box(0,0,1280,720,0xe9000000);p.box(410,110,460,500,panel,20);p.text(440,135,m.keyboard==1?"Server IP address":"Six-digit pairing code",24,white,410);p.box(441,193,398,61,bg,10);p.text(458,209,m.input.empty()?"_":m.input,24,a,359);
-  const char*keys="123456789.0:";for(int k=0;k<12;++k)action(p,443+(k%3)*132.0f,275+(k/3)*58.0f,124,52,std::string(1,keys[k]),k==m.keyIndex,a);
-  p.text(442,520,"X delete   Y dot   Start done   B cancel",18,muted,404);p.text(442,562,m.keyboard==1?"Example: 192.168.1.20:8100":"Get this code from the ZimaOS dashboard.",16,muted,406);
- }
+ if(m.companionOpen)companion(p,m,a);
+ if(m.keyboard)keyboard(p,m,a);
  if(m.googleOverlay){p.box(0,0,1280,720,0xe8000000);p.box(298,55,684,610,panel,22);p.text(334,85,"Connect Google Drive",28,white,620);p.text(334,134,"Use a phone on the same local network.",20,muted,610);
   int n=(int)m.googleQR.size();float unit=n?floor(318.0f/(n+8)):6,side=(n+8)*unit,ox=floor(640-side/2),oy=192;p.box(ox,oy,side,side,0xffffffff);
   for(int y=0;y<n;++y)for(int x=0;x<n;++x)if(m.googleQR[y][x]=='1')p.box(ox+(x+4)*unit,oy+(y+4)*unit,unit,unit,0xff000000);

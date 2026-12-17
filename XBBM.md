@@ -8,7 +8,7 @@ XBBM is the reusable Cool Bean Apps Xbox module for GitHub updates and private b
 
 Set `Config` to an application name, version, GitHub repository and report website. Transfer360 uses `Transfer360`, its compiled version, `CoolBeanApps/Transfer360` and `https://coolbeanapps.lol`. A future app can reuse the presentation with another configuration and renderer/transport adapter. This is native C++ suitable for the classic Xbox compiler. It is not a binary plugin or a new dependency for existing Jellyfin installations.
 
-The update panel has channel, check, install, automatic checks, previous versions, cancel and back controls in vertical display order. Developer and Official catalogs stay separate. Previous-version selection and channel switches still require confirmation before installing. Only compatible packages that contain the separate installer are selectable. Automatic checks run at startup and after pairing; they do not silently install.
+Open the update panel from **Settings → Check for updates**. Its controls run in vertical order. Developer and Official catalogs stay separate. The app asks for confirmation before installing a selected version. Installable packages include the separate installer. Automatic checks run at startup when enabled.
 
 The report panel keeps the Jellyfin geometry, 310-pixel QR, report ID, independent phone/TXT receipts, either-order explanation and explicit upload action. It starts with focus on Close. The buttons form a two-by-two spatial grid. App summary defaults on and safe events default off. Diagnostic selection is frozen when upload starts, so a retry cannot change an already accepted report.
 
@@ -31,4 +31,4 @@ Summary values are bounded numeric counters. Selected safe events are drawn only
 
 Update cancellation is available during network preparation and staging. Installed files are not replaced until all six staged files have been verified and the separate installer launches. The installer owns backup, replacement, journal recovery and rollback. Once installation begins, keep power on. Settings and queue entries are outside the allowlist.
 
-The companion retains its update endpoints for older Transfer360 builds. Transfer360 0.2.4-dev.1 calls GitHub directly for application updates.
+The companion retains its update endpoints for older Transfer360 builds. Transfer360 0.2.4-dev.1 and later call GitHub directly for application updates.

@@ -18,11 +18,84 @@ static Job newJob(const std::string&name,const std::string&destination){
  {Lock l(modelLock);model.jobs.push_back(j);saveLocked();}return j;
 }
 static bool payloadMatches(const std::string&path,size_t expected){std::string b=diskFile(path);if(b.size()!=expected)return false;for(size_t i=0;i<b.size();++i)if((unsigned char)b[i]!=(unsigned char)(i%256))return false;return true;}
+static bool serverIdle(){Lock l(modelLock);return !model.busy;}
+static void testSmb(const char* port){
+ const std::string password="Fixture-Smb!42";
+ model=Model();
+ model.destination="Hdd1:\\Direct";
+ model.serverAddress=std::string("127.0.0.1:")+port;
+ model.serverUser="transfer-test";
+ draftPassword="incorrect";
+ bool denied=false;
+ try{connectSmb();}catch(const std::exception&){denied=true;}
+ require(denied&&!model.smbConnected,"SMB rejects a wrong password without pairing");
+ SMB::clearPassword(draftPassword);
+ model.connectionIndex=PasswordField;
+ buttons(XINPUT_GAMEPAD_A);
+ for(size_t i=0;i<password.size();++i){
+  for(int page=0;page<3;++page){
+   const char* key=std::strchr(keyboardPages[page],password[i]);
+   if(!key)continue;
+   while(model.keyPage!=page)buttons(XINPUT_GAMEPAD_Y);
+   model.keyIndex=(int)(key-keyboardPages[page]);
+   buttons(XINPUT_GAMEPAD_A);
+   break;
+  }
+ }
+ require(model.input==std::string(password.size(),'*')&&makeFrameModel(model).input==model.input,
+         "the controller accepts mixed-case passwords and only renders a mask");
+ buttons(XINPUT_GAMEPAD_START);
+ handleDirection(2);
+ buttons(XINPUT_GAMEPAD_A);
+ std::thread worker([]{controlWorker(NULL);});
+ try{
+  if(!waitFor(serverIdle,5000)||!model.smbConnected)throw std::runtime_error(model.status);
+  require(model.direct&&!model.paired&&model.tab==0&&model.remotePath.empty()&&model.remote.size()==1,
+          "Connect opens the visible SMB disk shares without a companion");
+  if(model.remote.empty())throw std::runtime_error("SMB fixture share missing");
+  buttons(XINPUT_GAMEPAD_A);
+  if(!waitFor(serverIdle,5000)||model.remote.size()!=1||model.remote.front().name!="Media")throw std::runtime_error(model.status);
+  buttons(XINPUT_GAMEPAD_RIGHT_SHOULDER);
+  if(!waitFor(serverIdle,5000)||model.jobs.size()!=2)throw std::runtime_error(model.status);
+  require(model.jobs[0].smb&&model.jobs[1].smb,"queueing an SMB folder finds its files recursively");
+ }catch(...){InterlockedExchange(&quitting,1);worker.join();InterlockedExchange(&quitting,0);throw;}
+ InterlockedExchange(&quitting,1);worker.join();InterlockedExchange(&quitting,0);
+ for(size_t i=0;i<model.jobs.size();++i){
+  model.jobs[i].state=1;
+  const Job job=model.jobs[i];
+  if(!job.size){download(job);require(exists(job.dest)&&diskFile(job.dest).empty(),"SMB downloads an empty file");continue;}
+  writeGate.arm();
+  bool paused=false;
+  std::string error;
+  std::thread transfer([&]{try{download(job);}catch(const TransferCanceled&){paused=true;}catch(const std::exception& e){error=e.what();}});
+  const bool writing=writeGate.await(3000);
+  {Lock l(modelLock);model.jobs[i].state=2;}
+  writeGate.release();
+  transfer.join();
+  if(!error.empty())throw std::runtime_error(error);
+  require(writing&&paused&&!exists(job.dest),"pausing an SMB download keeps its partial file");
+  model.jobs[i].state=1;
+  download(job);
+  require(payloadMatches(job.dest,1048576),"resuming SMB at a saved byte offset downloads the exact file");
+ }
+ SMB::Login named=activeSmb;
+ named.address.share=model.remotePath;
+ require(SMB::list(named,named.address.share,checkSmb).size()==1,"an explicit share opens without share enumeration");
+ require(persistState(model),"SMB settings and transfer queue save successfully");
+ require(diskFile("D:\\transfer360.cfg").find(password)==std::string::npos&&
+         diskFile("D:\\transfer360-queue.txt").find(password)==std::string::npos,
+         "SMB password is absent from saved settings and queued jobs");
+ model=Model();load();
+ require(model.direct&&!model.smbConnected&&!model.passwordSet&&model.serverUser=="transfer-test"&&
+         model.jobs.size()==2&&model.jobs.front().smb,"restart restores SMB settings and jobs and asks for the password");
+ SMB::clearPassword(draftPassword);
+ SMB::clearPassword(activeSmb.password);
+}
 int main(int argc,char**argv){
  if(argc<4){std::cerr<<"Usage: runtime_test WORKSPACE PORT TOKEN\n";return 2;}
  testRoot=argv[1];mkdir(testRoot.c_str(),0700);mkdir((testRoot+"/D").c_str(),0700);mkdir((testRoot+"/H").c_str(),0700);
  InitializeCriticalSection(&modelLock);InitializeCriticalSection(&logLock);
- model.host="127.0.0.1";model.port=atoi(argv[2]);model.key=argv[3];model.paired=true;model.destination="Hdd1:\\Transfers";
+ model.host="127.0.0.1";model.port=atoi(argv[2]);model.key=argv[3];model.paired=true;model.direct=false;model.destination="Hdd1:\\Transfers";
  // Exercise the actual A/B handler along the reported Settings route.
  model.tab=3;model.colorFocus=0;model.accent=0;model.settingsIndex=0;
  handleDirection(4);require(model.accent==0&&model.colorFocus==1,"Right selects a color without applying it");
@@ -51,7 +124,7 @@ int main(int argc,char**argv){
   require(runPendingUpdate()&&model.updateState==4,"direct update check rejects an untrusted TLS certificate");
   setenv("TRANSFER360_TEST_CA",fixtureCA.c_str(),1);
   buttons(XINPUT_GAMEPAD_A);
-  require(runPendingUpdate()&&model.updateState==3&&model.updateVersion=="0.3.0-dev.1"&&model.xbbm.history.size()==1,
+  require(runPendingUpdate()&&model.updateState==3&&model.updateVersion=="0.4.0-dev.1"&&model.xbbm.history.size()==1,
           "Check for updates reads GitHub over verified TLS while unpaired and the companion worker is busy");
   require(model.xbbm.notes.find("Test notes")!=std::string::npos,"release notes arrive directly in the GitHub catalog");
   model.xbbm.focus=0;
@@ -59,7 +132,7 @@ int main(int argc,char**argv){
   require(runPendingUpdate()&&model.updateVersion=="0.2.5","switching channels checks the Official catalog directly");
   model.xbbm.focus=0;
   buttons(XINPUT_GAMEPAD_A);
-  require(runPendingUpdate()&&model.updateVersion=="0.3.0-dev.1","returning to Developer offers its latest release");
+  require(runPendingUpdate()&&model.updateVersion=="0.4.0-dev.1","returning to Developer offers its latest release");
   model.xbbm.focus=2;
   buttons(XINPUT_GAMEPAD_A);
   require(model.updateDialog==1&&pendingUpdate==NoUpdateTask,"install asks for confirmation before downloading");
@@ -144,6 +217,7 @@ int main(int argc,char**argv){
   require(pending&&!autoStart&&model.paired,"restart preserves pairing and pauses unfinished jobs instead of auto-starting them");
   model.jobs.clear();require(persistState(model),"an intentionally empty queue saves successfully");model=Model();load();require(model.jobs.empty(),"an empty queue does not resurrect jobs from an older backup");
   std::string log=diskFile("D:\\transfer360.log");require(log.find("Writing data")!=std::string::npos&&log.find("Download complete")!=std::string::npos,"diagnostics record native transfer phases and completion");require(log.find(argv[3])==std::string::npos,"pairing key stays out of native logs");
+  if(const char* port=std::getenv("TRANSFER360_TEST_SMB_PORT"))testSmb(port);
  }catch(const std::exception&e){std::cerr<<"Runtime integration exception: "<<e.what()<<"\n";++failures;}
  if(writer.joinable()){InterlockedExchange(&ioStopping,1);SetEvent(ioWake);writer.join();}CloseHandle(ioWake);ioWake=NULL;
  return failures?1:0;

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run native controller, TLS, installer and LAN transfer paths on a host."""
+import argparse
 import hashlib
 import http.server
 import importlib.util
@@ -28,9 +29,23 @@ def compile_runtime():
     sources = sorted((tls/'library').glob('*.c')) + [root/'vendor/puff/puff.c']
     subprocess.run(['gcc', '-O2', '-c', *flags, *map(str, sources)], cwd=build, check=True)
     objects = [build/(source.stem+'.o') for source in sources]
+    smb = root/'vendor/libsmb2'
+    smb_includes = ['-I'+str(smb/path) for path in ('include', 'include/smb2', 'lib')]
+    smb_host = ['ARPA_INET_H', 'DEV_URANDOM', 'ERRNO_H', 'FCNTL_H', 'GETRANDOM',
+                'LINGER', 'NETDB_H', 'NETINET_IN_H', 'NETINET_TCP_H', 'POLL_H',
+                'STDINT_H', 'STDIO_H', 'STDLIB_H', 'STRING_H', 'SYS_IOCTL_H',
+                'SYS_RANDOM_H', 'SYS_SOCKET_H', 'SYS_STAT_H', 'SYS_TIME_H',
+                'SYS_TYPES_H', 'SYS_UIO_H', 'TIME_H', 'UNISTD_H']
+    smb_sources = sorted((smb/'lib').glob('*.c'))
+    smb_build = build/'smb'
+    smb_build.mkdir(exist_ok=True)
+    subprocess.run(['gcc', '-O2', '-c', '-D_GNU_SOURCE', '-D_U_=', '-include', 'stddef.h',
+                    '-DCONFIGURE_OPTION_TCP_LINGER=1', *smb_includes,
+                    *('-DHAVE_'+name for name in smb_host), *map(str, smb_sources)], cwd=smb_build, check=True)
+    objects += [smb_build/(source.stem+'.o') for source in smb_sources]
     subprocess.run(['g++', '-std=c++11', '-pthread', '-DTRANSFER360_HOST', '-DTRANSFER360_RUNTIME_TEST',
-                    '-I'+str(root/'native'), *flags, *map(str, [root/'native'/name for name in
-                    ['core.cpp', 'xbbm.cpp', 'qrcodegen.cpp', 'github_release.cpp', 'github_https.cpp']]),
+                    '-I'+str(root/'native'), *flags, *smb_includes, *map(str, [root/'native'/name for name in
+                    ['core.cpp', 'xbbm.cpp', 'qrcodegen.cpp', 'github_release.cpp', 'github_https.cpp', 'smb.cpp']]),
                     str(root/'tests/runtime/runtime_test.cpp'), *map(str, objects),
                     '-o', str(root/'build/runtime_test')], check=True)
 
@@ -45,6 +60,9 @@ def make_certificate(base):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--smb', action='store_true', help='also run a loopback SMB2 fixture (requires impacket)')
+    options = parser.parse_args()
     compile_runtime()
     with tempfile.TemporaryDirectory(prefix='transfer360-native-') as tmp:
         base = Path(tmp)
@@ -52,6 +70,19 @@ def main():
         share.mkdir()
         workspace.mkdir()
         payload = bytes(range(256))*4096
+        smb = None
+        if options.smb:
+            from impacket.ntlm import compute_nthash
+            from impacket.smbserver import SimpleSMBServer
+            smb_root = base/'smb'
+            (smb_root/'Media').mkdir(parents=True)
+            (smb_root/'Media'/'movie.bin').write_bytes(payload)
+            (smb_root/'Media'/'empty.bin').touch()
+            smb = SimpleSMBServer(listenAddress='127.0.0.1', listenPort=0)
+            smb.addShare('Transfers', str(smb_root), readOnly='yes')
+            smb.addShare('Hidden$', str(smb_root), readOnly='yes')
+            smb.setSMB2Support(True)
+            smb.addCredential('transfer-test', 0, '', compute_nthash('Fixture-Smb!42').hex())
         for name in ('payload.bin', 'restart.bin'):
             (share/name).write_bytes(payload)
         (share/'empty.bin').touch()
@@ -109,7 +140,7 @@ def main():
 
         from release_installer import APP_FILES
         from release_updates import DOWNLOADS
-        target = '0.3.0-dev.1'
+        target = '0.4.0-dev.1'
         archive_bytes = io.BytesIO()
         with zipfile.ZipFile(archive_bytes, 'w', zipfile.ZIP_DEFLATED) as archive:
             for path in APP_FILES:
@@ -190,10 +221,14 @@ def main():
         context.load_cert_chain(pem, key)
         github.socket = context.wrap_socket(github.socket, server_side=True)
         threads = [threading.Thread(target=server.serve_forever, daemon=True) for server in (lan, github)]
+        if smb:
+            threads.append(threading.Thread(target=smb.start, daemon=True))
         for thread in threads:
             thread.start()
         try:
             env = dict(os.environ, TRANSFER360_TEST_CA=str(pem), TRANSFER360_TEST_HTTPS_PORT=str(github.server_port))
+            if smb:
+                env['TRANSFER360_TEST_SMB_PORT'] = str(smb.getServer().server_address[1])
             result = subprocess.run([str(root/'build/runtime_test'), str(workspace), str(lan.server_port), token],
                                     env=env, capture_output=True, text=True, timeout=45)
             (root/'build/native-runtime-tests.log').write_text(result.stdout+result.stderr)
@@ -205,6 +240,9 @@ def main():
             print('Native TLS update and companion integration passed. All update requests went directly to the GitHub fixture.')
         finally:
             release.set()
+            if smb:
+                smb.getServer().shutdown()
+                smb.stop()
             for server in (github, lan):
                 server.shutdown()
                 server.server_close()

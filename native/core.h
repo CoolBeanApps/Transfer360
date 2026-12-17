@@ -1,6 +1,6 @@
 #ifndef TRANSFER360_CORE_H
 #define TRANSFER360_CORE_H
-#define TRANSFER360_VERSION "0.2.4-dev.1"
+#define TRANSFER360_VERSION "0.3.0-dev.1"
 #include "xbbm.h"
 #include <string>
 #include <vector>
@@ -16,16 +16,31 @@ typedef unsigned __int64 U64;
 #endif
 namespace t360 {
 struct Entry { std::string name,path,etag; U64 size; bool dir; Entry():size(0),dir(false){} };
-struct Job { std::string name,path,etag,dest,host,key,error,phase; int port,state; U64 size,done; double speed; Job():port(8100),state(0),size(0),done(0),speed(0){} };
+struct Job {
+ std::string name,path,etag,dest,host,key,user,error,phase;
+ int port,state;
+ U64 size,done;
+ double speed;
+ bool smb;
+ Job():port(8100),state(0),size(0),done(0),speed(0),smb(false){}
+};
 // state: 0 queued, 1 downloading, 2 paused, 3 complete, 4 failed, 5 canceled.
+enum Keyboard { NoKeyboard, ServerAddress, ServerUser, ServerPassword, CompanionAddress, PairingCode };
+enum Setting { Appearance, Refresh, ConnectionSettings, AppUpdates, BugReport, CompanionSettings };
+enum ConnectionField { AddressField, UserField, PasswordField, ConnectButton };
+enum CompanionField { BridgeAddressField, PairButton, BridgeBrowseButton, GoogleButton };
+extern const char* const keyboardPages[3];
+extern const int fileRows, transferRows;
 struct Model {
- std::string host,key,remotePath,localPath,destination,status,serverName,localIP;
+ std::string host,key,remotePath,localPath,destination,status,serverAddress,serverUser;
+ std::string signedInUser,keyboardError;
  std::vector<Entry> remote,local; std::vector<Job> jobs;
  int port,tab,pane,remoteIndex,localIndex,queueIndex,connectionIndex,settingsIndex,accent;
- int colorFocus;
+ int colorFocus,companionIndex,keyPage;
  XBBM::State xbbm;
  bool busy,paired,pauseAll,quitConfirm,sidebarFocus; U64 freeBytes;
- int keyboard,keyIndex,totalJobs,totalActive; std::string input;
+ bool direct,smbConnected,passwordSet,companionOpen;
+ int keyboard,keyIndex,totalJobs,totalActive; std::string input; // Password input here is masked.
  std::string googleLink,googleStatus;
  std::string updateVersion;
  std::string updateProgress;
@@ -39,7 +54,8 @@ struct Model {
  bool reportPhoneSaved,reportTxtSaved;
  std::vector<std::string> reportQR;
  int reportState; // 0 closed, 1 confirm, 2 sending, 3 waiting, 4 complete, 5 failed, 6 expired.
- Model():port(8100),tab(2),pane(0),remoteIndex(0),localIndex(0),queueIndex(0),connectionIndex(0),settingsIndex(0),accent(0),colorFocus(0),busy(false),paired(false),pauseAll(false),quitConfirm(false),sidebarFocus(false),freeBytes(0),keyboard(0),keyIndex(0),totalJobs(-1),totalActive(-1),googleOverlay(false),updateState(0),reportState(0),updateDialog(0),reportPhoneSaved(false),reportTxtSaved(false){xbbm.channel=std::string(TRANSFER360_VERSION).find('-')==std::string::npos?0:1;}
+ Model():port(8100),tab(2),pane(0),remoteIndex(0),localIndex(0),queueIndex(0),connectionIndex(0),settingsIndex(0),accent(0),colorFocus(0),companionIndex(0),keyPage(0),busy(false),paired(false),pauseAll(false),quitConfirm(false),sidebarFocus(false),freeBytes(0),direct(true),smbConnected(false),passwordSet(false),companionOpen(false),keyboard(NoKeyboard),keyIndex(0),totalJobs(-1),totalActive(-1),updateDialog(0),updateState(0),googleOverlay(false),reportPhoneSaved(false),reportTxtSaved(false),reportState(0){xbbm.channel=std::string(TRANSFER360_VERSION).find('-')==std::string::npos?0:1;}
+ bool serverReady() const {return direct?smbConnected:paired;}
 };
 std::string num(U64 n);
 std::string enc(const std::string& s);

@@ -1,16 +1,26 @@
-# Transfer360 0.2.4-dev.1
+# Transfer360 0.3.0-dev.1
 
-A separate Xbox 360 download app with a native dark interface. Browse local shared folders and FTP sources from a ZimaOS companion, choose an Xbox hard-drive or USB folder, and download files or whole folders. This development build lets the Xbox check, download and install GitHub releases directly with the Xbox Big Bean Module (XBBM). Google Drive browsing continues to use phone sign-in, a local bridge and a separately hosted HTTPS OAuth callback. See [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md) for setup and limitations.
+Transfer360 downloads files and folders from SMB shares to your Xbox 360 hard drive or USB storage.
 
-## XBBM: Xbox Big Bean Module
+## Connect to your server
 
-This update makes Connection the first sidebar page, removes the tiny brand tagline and uses larger, native-size bitmap text. Settings is one vertical list. Select an appearance color with Left/Right and press A to apply it; Left stays within the color picker. B or LB returns to the sidebar. The connection page explains that **Find my ZimaOS server** searches your local network for the Transfer360 companion, and that the pairing code comes from its dashboard.
+1. Use an existing SMB2 or SMB3 share on your NAS, PC or server. Give your server account read access to the folders you want to download.
+2. In **Connection**, enter the **Server IP address**, **Username** and **Password**. Select **Connect**.
+3. Open a share, select a file or folder and press **RB**. In the Xbox storage pane, open a folder and press **Y** to make it the download destination.
+
+Direct connections use TCP 445 and require SMB signing. If the server restricts share listing, enter the share name after the address, such as `192.168.1.20/Downloads`. A server with a custom SMB port can be entered as `192.168.1.20:1445`. Domain accounts can use `DOMAIN\username`.
+
+The app remembers the address and username. Enter the password again after relaunching the app. Sign in to the same account before resuming a saved SMB transfer. SMB reads the server's shared folders directly and requires no Transfer360 companion install.
+
+On a server with built-in Samba, grant the account access to the relevant share in the server's file settings. A server's web dashboard login only works if that account also has SMB access. [Samba share and account setup on ZimaOS](https://www.zimaspace.com/docs/zimaos/samba-member-setup).
+
+## XBBM update and report tools
 
 XBBM provides the shared update and private bug-report screens. Its panel geometry and report flow follow Jellyfin360, configured for **CoolBeanApps/Transfer360**. See [XBBM.md](XBBM.md) for the reusable module and transport contract.
 
 To get direct updates on an older build, copy the supplied `USB/Transfer360` contents into the app folder once. Preserve the existing configuration, queues and downloads. The Xbox connects directly to GitHub with its own Internet connection, including when the companion is offline or unpaired.
 
-In **Settings → Application updates**, choose **Developer** for prereleases or **Official** for stable releases, then **Check for updates**. Release notes and a compatible previous-version list appear in the same window. Automatic checks can be switched on or off; they never install without confirmation. A channel switch can offer an older release from that channel, and the confirmation shows both installed and selected versions.
+In **Settings → Check for updates**, choose **Developer** for prereleases or **Official** for stable releases, then **Check for updates**. Release notes and a compatible previous-version list appear in the same window. Automatic checks can be switched on or off; they never install without confirmation. A channel switch can offer an older release from that channel, and the confirmation shows both installed and selected versions.
 
 Select **Download and install** and confirm. The Xbox downloads the versioned ZIP from `CoolBeanApps/Transfer360` over certificate-verified HTTPS, checks GitHub's SHA-256 digest and extracts the six application files. It pauses transfers, saves state and starts the separate installer. Use **Cancel download** or B during preparation to stop without changing installed files. After preparation, the installer backs up the app, replaces the allowlisted files and reopens Transfer360. Unfinished transfers reopen paused. Keep the console powered on during installation.
 
@@ -22,7 +32,7 @@ In **Settings → Report a bug**, the private QR appears immediately, before any
 
 Reports go to the existing private Cool Bean Apps website inbox and need no GitHub account. Credentials, addresses, filenames and paths are excluded. The QR uses the same `/bug-report/` link and `/api/bug-reports/{id}/upload.txt` TXT receiver as Jellyfin360. The private report ID joins the phone and Xbox parts; the link expires 24 hours after the first submission. The QR works without pairing; sending diagnostics and checking status use the paired companion. X refreshes report status manually, and it also polls while open. Close and reopen after completion or expiry to make a new report.
 
-**Build status:** this package contains newly compiled PowerPC app and installer executables, the companion YAML, source and native-font UI previews. Physical Xbox launch, GPU rendering, phone scanning, a live website submission and a live install remain untested. Google Drive still requires a configured HTTPS OAuth callback.
+This package contains the PowerPC app and installer executables, source, native UI previews and the optional companion YAML. See [VALIDATION.md](VALIDATION.md) for host tests and console checks.
 
 ## Update an existing installation
 
@@ -36,17 +46,18 @@ Reports go to the existing private Cool Bean Apps website inbox and need no GitH
 2. Copy the entire `USB/Transfer360` folder to your Xbox hard drive or USB drive. Keep `assets` beside `default.xex`.
 3. Launch `Transfer360/default.xex` from Aurora or your existing homebrew launcher.
 
-Use a separate Transfer360 folder. This app is independent of Jellyfin360 and uses its own settings, pairing keys and logs.
+Use a dedicated Transfer360 folder. The app opens `updater.xex` when it needs to install an update.
 
-## Install the ZimaOS companion
+## Optional companion for FTP, Google Drive and diagnostic uploads
+
+Keep a companion if you use relayed FTP/FTPS, the Google Drive integration, or Xbox diagnostic TXT uploads. See [GOOGLE-DRIVE.md](GOOGLE-DRIVE.md) for OAuth setup.
 
 1. In ZimaOS, use **+ → Install a customized app → Import → Docker Compose**.
 2. Import the entire `ZimaOS/Transfer360-ZimaOS.yml` file and install it.
 3. Open the Transfer360 tile, or visit `http://YOUR_ZIMAOS_IP:8100`.
 4. Put the files you want to download in **`/DATA/Transfers`** on ZimaOS. Create the folder first if your custom-app importer requires the host folder to exist.
-5. On Xbox, open **Connection → Find my ZimaOS server**. It also searches automatically on first launch. Select **Enter pairing code** and enter the six-digit code displayed in the dashboard.
-6. If discovery fails, use **Enter server address** and enter `YOUR_ZIMAOS_IP:8100`, then pair.
-7. Browse files, select a file or folder, and press **RB** to download it. **X** refreshes both file panes and available storage space.
+5. On Xbox, open **Settings → Companion** and enter the companion IP address. Select **Enter pairing code** and enter the six digits from the dashboard.
+6. Select **Browse companion files** in **Settings → Companion** to return to an existing paired source.
 
 The dashboard has no bridge password. It is intended for a trusted local network; anyone who can open it can add or remove sources and pair or unpair consoles. Pairing codes expire after ten minutes and work once. The Xbox saves its connection key after pairing.
 
@@ -75,7 +86,7 @@ To share another folder as a separate entry:
       TRANSFER360_EXTRA_SHARES: '[{"id":"games","name":"Games","path":"/shares-games"}]'
 ```
 
-3. Apply the updated custom-app definition and restart the companion. Press X on Xbox to refresh the browser. The new **Games** source appears at **All sources**; press B to return there if you are inside a source.
+3. Apply the updated custom-app definition and restart the companion. Press X on Xbox to refresh the browser. The new **Games** source appears at **Sources**; press B to return there if you are inside a source.
 
 For more folders, add another read-only bind with a unique container `target`, then add one JSON object with a unique `id` and that matching `path` to the array. Choose any readable ZimaOS host folder, including a mounted disk's path. Create the host folder first if your importer requires it.
 
@@ -85,21 +96,21 @@ The separate `/DATA/AppData/transfer360` → `/data` mapping stores pairing and 
 
 On the dashboard, choose **Add an FTP server**, enter its address, port, username, password and root folder, then choose **Test connection and save**. Explicit FTPS with certificate verification is available. Passive FTP is used. Refresh files from Xbox **Settings → Refresh files and storage** to see the new source.
 
-This release uses the companion for both the local shared folder and FTP/FTPS sources. FTP credentials are stored in the companion's protected settings file and are not sent to the Xbox. Transfers are relayed; the companion does not store an extra copy of each downloaded file. SFTP over SSH and implicit FTPS are not implemented.
+FTP and FTPS sources are available in the companion browser. FTP credentials are stored in the companion's protected settings file and are not sent to the Xbox. Transfers are relayed; the companion does not store an extra copy of each downloaded file. SFTP over SSH and implicit FTPS are not implemented.
 
 ## Controller
 
 | Control | Action |
 |---|---|
 | Left from the server pane, or LB | Focus the sidebar menu; LB also returns to the current page |
-| Up / down in the sidebar | Select Connection, Browse files, Transfers or Settings |
+| Up / down in the sidebar | Select Connection, Browse, Transfers or Settings |
 | A or Right in the sidebar | Open the selected page |
 | D-pad or left stick | Move selection; deliberate stick movement with a dead zone and repeat delay |
 | Left / right in Browse | Move between the sidebar, server pane and Xbox pane |
 | A in Browse | Open the selected folder |
 | X in Browse | Refresh both file panes and free space, keeping the selected file when it still exists |
 | RB in the server pane | Queue the selected file or folder |
-| Y in Browse | Use the currently open Xbox folder as the download destination |
+| Y in the Xbox storage pane | Use the open folder as the download destination |
 | B in Browse | Go to the parent folder |
 | A in Transfers | Pause a queued/active transfer, resume a paused transfer, or retry a failed one |
 | X in Transfers | Cancel the selected transfer |
@@ -113,19 +124,19 @@ This release uses the companion for both the local shared folder and FTP/FTPS so
 | B during update download | Cancel preparation; installed app stays intact |
 | Back | Confirm return to the system dashboard |
 
-The current built-in numeric keyboard accepts IPv4 addresses and pairing codes without a signed-in Xbox Live profile. **A** types the selected character, **X** deletes, **Y** inserts a dot, **Start** confirms and **B** cancels. Hostnames and multiple saved server profiles are still pending.
+Use the on-screen keyboard with **A** to type, **X** to delete, **Y** to cycle lowercase, uppercase and symbols, and **RB** for a space. **Start** saves the field and **B** cancels. The password is masked during entry.
 
 The default destination is `Hdd1:\Transfers`, falling back to USB or app storage when needed. The folder is created on the first download. You can browse an existing folder in the right pane and press Y to use it instead. Existing destination files are never overwritten.
 
 ## Resume and limits
 
 - Transfer progress shows bytes, percentage and speed. The UI, transfer, control and state/log-writing work use separate threads. File writes and GPU calls do not hold the shared UI-state lock.
-- Interrupted or paused downloads use a small `T3_*.part` file and an identity sidecar in their destination folder. The app checks the source size, modification identity and returned byte range before resuming. Restarting the app reloads unfinished queue entries as paused, ready for a manual resume.
+- Interrupted or paused downloads use a small `T3_*.part` file and an identity sidecar in their destination folder. The app checks file size and timestamps before resuming over SMB and checks them again before finalizing. Companion downloads validate file identity and the returned byte range. Restarting the app reloads unfinished queue entries as paused, ready for a manual resume.
 - Canceled transfers retain their partial data. Queue the same source and destination again to resume it. Remove the corresponding `T3_*.part` and `.part.id` files if you want to discard it or restart after the source changed. Clearing canceled rows does not delete partial data.
 - FTP servers must support binary downloads and size queries. Resuming additionally requires modification timestamps and the FTP REST command. If those are unavailable, a fresh full download can still work, but an interrupted partial must be removed before retrying.
 - Files over **4 GiB minus 1 byte** are skipped to fit the Xbox filesystem. Use split files or extracted folders for larger items. This app does not unpack ZIPs or install downloaded apps automatically.
 - Filename components are made compatible with FATX and limited to 42 characters, with a deterministic suffix when changed. Names with characters the bundled font cannot display appear with replacement glyphs on screen. Source files are left untouched.
-- Destination paths longer than 235 characters and conflicting queue destinations are skipped. The saved queue is limited to 10,000 entries; folder jobs are limited to 10,000 files and 32 directory levels. Clear finished entries before adding more if the queue is full. Shorten or split a folder if necessary.
+- Destination paths longer than 235 characters and conflicting queue destinations are skipped. The saved queue is limited to 10,000 entries; folder jobs are limited to 10,000 items and 32 directory levels. Clear finished entries before adding more if the queue is full. Shorten or split a folder if necessary.
 - One transfer runs at a time per console. A companion accepts up to four simultaneous file streams.
 
 ## Logs and saved state
@@ -133,8 +144,8 @@ The default destination is `Hdd1:\Transfers`, falling back to USB or app storage
 Xbox files, beside `default.xex`:
 
 - `transfer360.log` and `transfer360.old.log`: network, storage and completion/failure messages. These remain local; XBBM sends only selected anonymous counters and fixed event names.
-- `transfer360.cfg` and `.backup`: saved server, pairing key, destination, accent and XBBM update preferences.
-- `transfer360-queue.txt` and `.backup`: saved queue and recovery copy. These contain connection keys; use the log files when sharing diagnostics.
+- `transfer360.cfg` and `.backup`: server address, username, any companion pairing key, destination, accent and XBBM preferences.
+- `transfer360-queue.txt` and `.backup`: saved queue and recovery copy. Companion jobs include pairing keys. SMB jobs record the account and server address.
 
 ZimaOS files:
 
@@ -142,7 +153,7 @@ ZimaOS files:
 - `/DATA/AppData/transfer360/transfer360-bridge.log`: rotating companion log.
 - `/DATA/Transfers`: files exposed to the Xbox through a read-only container mount. Change the shared folder's host `source` near the top of the YAML to share another folder instead. Optional extra folders have their own read-only bindings.
 
-Ports: **TCP 8100** for the dashboard/file relay and **UDP 8101** for discovery. These are separate from Jellyfin360's ports.
+The optional companion uses **TCP 8100** for the dashboard and file relay.
 
 ## Included source and validation
 
@@ -150,6 +161,7 @@ Ports: **TCP 8100** for the dashboard/file relay and **UDP 8101** for discovery.
 
 Documentation used for the package format and transfer protocols:
 
+- [libsmb2 client and Xbox 360 port](https://github.com/sahlberg/libsmb2/tree/libsmb2-7.0.0)
 - [ZimaOS Compose and x-casaos reference](https://www.zimaspace.com/docs/developer/app-store-compose-x-casaos)
 - [FTP extensions, RFC 3659](https://www.rfc-editor.org/info/rfc3659/)
 - [HTTP semantics, RFC 9110](https://www.rfc-editor.org/info/rfc9110/)

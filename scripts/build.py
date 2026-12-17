@@ -16,23 +16,34 @@ objects = {}
 tls = root / 'vendor/mbedtls'
 tls_includes = [tls / 'include', tls]
 forced_config = tls / 'transfer360_config.h'
+smb = root / 'vendor/libsmb2'
+smb_includes = [smb / 'include', smb / 'include/smb2', smb / 'include/xbox 360', smb / 'lib']
+smb_defines = ['HAVE_CONFIG_H', 'XBOX_360_PLATFORM', 'NEED_POLL', 'NEED_GETPID',
+               'NEED_GETLOGIN_R', 'NEED_RANDOM', 'NEED_SRANDOM', 'NEED_GETADDRINFO',
+               'NEED_FREEADDRINFO', '_U_=']
 
-def compile_object(name, source, uses_tls=False):
+def compile_object(name, source, uses_tls=False, uses_smb=False):
  obj = out / (name + '.obj')
  cmd = [xdk/'bin/win32/cl.exe', '/nologo', '/c', '/O2', '/MT', '/GS-', '/D_PPC_', '/D_XBOX', '/W3', '/I'+win(root/'native')]
  if source.suffix == '.cpp':
   cmd += ['/GR', '/EHsc']
  if uses_tls:
   cmd += ['/I'+win(path) for path in tls_includes] + ['/FI'+win(forced_config)]
+ if uses_smb:
+  cmd += ['/I'+win(path) for path in smb_includes] + ['/D'+flag for flag in smb_defines]
  run(cmd + ['/Fo'+win(obj), win(source)], name+'-compile')
  if obj.stat().st_size < 20 or obj.read_bytes()[:2] != b'\xf2\x01':
   raise ValueError('Invalid native object '+name)
  objects[name] = obj
 
-app = ['core', 'xbbm', 'qrcodegen', 'ui', 'main', 'github_release', 'github_https']
+app = ['core', 'xbbm', 'qrcodegen', 'ui', 'main', 'github_release', 'github_https', 'smb']
 installer = ['core', 'xbbm', 'qrcodegen', 'updater']
 for name in app + ['updater']:
- compile_object(name, root/'native'/(name+'.cpp'), uses_tls=name=='github_https')
+ compile_object(name, root/'native'/(name+'.cpp'), uses_tls=name=='github_https', uses_smb=name=='smb')
+for source in sorted((smb/'lib').glob('*.c')):
+ name = 'smb-' + source.stem
+ compile_object(name, source, uses_smb=True)
+ app.append(name)
 compile_object('puff', root/'vendor/puff/puff.c')
 app.append('puff')
 for source in sorted((tls/'library').glob('*.c')):
