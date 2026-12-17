@@ -1,7 +1,9 @@
 #define NOMINMAX
 #ifdef TRANSFER360_HOST
+#include <arpa/inet.h>
 #include <chrono>
 #include <cstdint>
+#include <netdb.h>
 #include <poll.h>
 #else
 #include <xtl.h>
@@ -15,6 +17,7 @@
 #include <smb2/libsmb2.h>
 #include <smb2/libsmb2-raw.h>
 #include <smb2/libsmb2-share-enum.h>
+#include <smb2/smb2-errors.h>
 #include "smb.h"
 
 namespace t360 { namespace SMB {
@@ -36,33 +39,74 @@ static bool shareName(const std::string& name){
  return !((name[0]=='i'||name[0]=='I')&&(name[1]=='p'||name[1]=='P')&&(name[2]=='c'||name[2]=='C'));
 }
 
-bool parseAddress(const std::string& text,Address& address){
- const size_t slash=text.find('/');
- const std::string endpoint=text.substr(0,slash);
+static char lowerAscii(char ch){return ch>='A'&&ch<='Z'?(char)(ch-'A'+'a'):ch;}
+
+static std::string trimmedAddress(const std::string& text){
+ const size_t first=text.find_first_not_of(" \t\r\n");
+ return first==std::string::npos?"":text.substr(first,text.find_last_not_of(" \t\r\n")-first+1);
+}
+
+const char* addressError(const std::string& text){
+ std::string scheme=trimmedAddress(text);
+ std::transform(scheme.begin(),scheme.end(),scheme.begin(),lowerAscii);
+ if(scheme.find("http://")==0||scheme.find("https://")==0)
+  return "Use the SMB address, such as nas.home or smb://nas.home/Downloads.";
+ return "Enter a server name or IPv4 address. You can add /Share.";
+}
+
+bool parseAddress(const std::string& text,Address& address,bool allowLegacyPort){
+ std::string path=trimmedAddress(text);
+ std::string prefix=path.substr(0,6);
+ std::transform(prefix.begin(),prefix.end(),prefix.begin(),lowerAscii);
+ if(prefix=="smb://")path.erase(0,6);
+ else if(path.compare(0,2,"\\\\")==0){
+  path.erase(0,2);
+  std::replace(path.begin(),path.end(),'\\','/');
+ }
+ if(!path.empty()&&path[path.size()-1]=='/')path.erase(path.size()-1);
+ const size_t slash=path.find('/');
+ const std::string endpoint=path.substr(0,slash);
  const size_t colon=endpoint.find(':');
  Address result;
  if(slash!=std::string::npos){
-  result.share=text.substr(slash+1);
+  result.share=path.substr(slash+1);
   if(!shareName(result.share))return false;
  }
  if(colon!=std::string::npos){
   const std::string port=endpoint.substr(colon+1);
   if(port.empty()||port.size()>5||port.find_first_not_of("0123456789")!=std::string::npos)return false;
   result.port=atoi(port.c_str());
-  if(result.port<1||result.port>65535)return false;
+  if(result.port<1||result.port>65535||(!allowLegacyPort&&result.port!=445))return false;
  }
- const std::vector<std::string> octets=split(endpoint.substr(0,colon),'.');
- if(octets.size()!=4)return false;
- for(size_t i=0;i<octets.size();++i){
-  const std::string& octet=octets[i];
-  if(octet.empty()||octet.size()>3||octet.find_first_not_of("0123456789")!=std::string::npos)return false;
-  const int value=atoi(octet.c_str());
-  if(value>255)return false;
+ std::string host=endpoint.substr(0,colon);
+ if(!host.empty()&&host[host.size()-1]=='.')host.erase(host.size()-1);
+ if(host.empty()||host.size()>253)return false;
+ const std::vector<std::string> labels=split(host,'.');
+ const bool numeric=host.find_first_not_of("0123456789.")==std::string::npos;
+ if(numeric&&labels.size()!=4)return false;
+ for(size_t i=0;i<labels.size();++i){
+  const std::string& label=labels[i];
+  if(label.empty()||label.size()>63||label[0]=='-'||label[label.size()-1]=='-'||
+     label.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")!=std::string::npos)return false;
   if(i)result.host+='.';
-  result.host+=num((U64)value);
+  if(numeric){
+   if(label.size()>3||atoi(label.c_str())>255)return false;
+   result.host+=num((U64)atoi(label.c_str()));
+  }else result.host+=label;
  }
+ std::transform(result.host.begin(),result.host.end(),result.host.begin(),lowerAscii);
  address=result;
  return true;
+}
+
+std::string formatAddress(const Address& address){
+ return address.host+(address.port==445?"":":"+num(address.port))+(address.share.empty()?"":"/"+address.share);
+}
+
+bool validUser(const std::string& user){
+ const size_t slash=user.find('\\');
+ return !user.empty()&&user.size()<=128&&user.find_first_of("\t\r\n")==std::string::npos&&
+     (slash==std::string::npos||(slash>0&&slash+1<user.size()&&user.find('\\',slash+1)==std::string::npos));
 }
 
 void clearPassword(std::string& password){
@@ -80,6 +124,39 @@ static unsigned long ticks(){
 #else
  return GetTickCount();
 #endif
+}
+
+static std::string resolveHost(const std::string& host,Check check,const void* owner){
+ if(inet_addr(host.c_str())!=INADDR_NONE)return host;
+ in_addr resolved;
+#ifdef TRANSFER360_HOST
+ addrinfo hints;
+ std::memset(&hints,0,sizeof(hints));
+ hints.ai_family=AF_INET;
+ hints.ai_socktype=SOCK_STREAM;
+ addrinfo* result=NULL;
+ if(getaddrinfo(host.c_str(),NULL,&hints,&result)!=0||!result)
+  throw std::runtime_error("Server name could not be resolved. Try its local IP address.");
+ resolved=reinterpret_cast<sockaddr_in*>(result->ai_addr)->sin_addr;
+ freeaddrinfo(result);
+#else
+ XNDNS* dns=NULL;
+ if(XNetDnsLookup(host.c_str(),NULL,&dns)!=0||!dns)
+  throw std::runtime_error("Server name could not be resolved. Try its local IP address.");
+ try{
+  const unsigned long started=ticks();
+  while(dns->iStatus==WSAEINPROGRESS&&ticks()-started<10000){
+   if(check)check(owner);
+   Sleep(50);
+  }
+  if(dns->iStatus!=0||!dns->cina)
+   throw std::runtime_error("Server name could not be resolved. Try its local IP address.");
+  resolved=dns->aina[0];
+ }catch(...){XNetDnsRelease(dns);throw;}
+ XNetDnsRelease(dns);
+#endif
+ const unsigned long ip=ntohl(resolved.s_addr);
+ return num((ip>>24)&255)+"."+num((ip>>16)&255)+"."+num((ip>>8)&255)+"."+num(ip&255);
 }
 
 static std::string fileIdentity(const smb2_stat_64& st){
@@ -124,15 +201,39 @@ class Session {
  Session(const Session&);
  Session& operator=(const Session&);
 
- int wait(int started,const char* failure,bool byteResult=false){
+ enum Request { FileRequest, ConnectRequest, ShareListRequest, ReadRequest };
+ void fail(Request request,const char* fallback){
+  const uint32_t nt=(uint32_t)smb2_get_nterror(ctx);
+  if(request==ShareListRequest)throw std::runtime_error("Could not list shares. Add /Share to the server address.");
+  if(request==ConnectRequest){
+   if(nt==SMB2_STATUS_LOGON_FAILURE||nt==SMB2_STATUS_WRONG_PASSWORD||
+      nt==SMB2_STATUS_ACCOUNT_RESTRICTION||nt==SMB2_STATUS_PASSWORD_EXPIRED)
+    throw std::runtime_error("Server rejected the SMB sign-in. Check the username and password.");
+   if(nt==SMB2_STATUS_BAD_NETWORK_NAME||nt==SMB2_STATUS_OBJECT_NAME_NOT_FOUND||nt==SMB2_STATUS_OBJECT_PATH_NOT_FOUND)
+    throw std::runtime_error("SMB share not found. Check its name.");
+   const char* detail=smb2_get_error(ctx);
+   if(detail&&(std::strstr(detail,"signing")||std::strstr(detail,"Signing")))
+    throw std::runtime_error("The server did not provide a signed SMB session. Use an SMB account with a password.");
+   if(nt==SMB2_STATUS_ACCESS_DENIED||reply.status==-EACCES||reply.status==-EPERM)
+    throw std::runtime_error("SMB access denied. Check the account and its share permissions.");
+   if(detail&&std::strstr(detail,"Negotiate failed"))
+    throw std::runtime_error("The server could not negotiate SMB2 or SMB3. Check its file sharing settings.");
+   if(detail&&std::strstr(detail,"Failed to parse"))
+    throw std::runtime_error("The server sent an incompatible SMB reply. Check its file sharing settings.");
+  }else if(reply.status==-EACCES||reply.status==-EPERM)
+   throw std::runtime_error("SMB access denied. Check the account's share permissions.");
+  throw std::runtime_error(fallback);
+ }
+
+ int wait(int started,const char* failure,Request request=FileRequest){
   try{
-   if(started!=0)throw std::runtime_error(failure);
+   if(started!=0)fail(request,failure);
    const unsigned long start=ticks();
    while(!reply.ready){
     if(check)check(owner);
-    if(ticks()-start>=timeoutMs)throw std::runtime_error("SMB server timed out");
+    if(ticks()-start>=timeoutMs)throw std::runtime_error("SMB server timed out. Check the server and the Xbox network.");
     const t_socket fd=smb2_get_fd(ctx);
-    if(!SMB2_VALID_SOCKET(fd))throw std::runtime_error(failure);
+    if(!SMB2_VALID_SOCKET(fd))fail(request,failure);
     pollfd ready;
     ready.fd=fd;
     ready.events=(short)smb2_which_events(ctx);
@@ -144,13 +245,12 @@ class Session {
 #else
      if(WSAGetLastError()==WSAEINTR)continue;
 #endif
-     throw std::runtime_error(failure);
+     fail(request,failure);
     }
     const int serviced=smb2_service(ctx,ready.revents);
-    if(serviced<0&&(!reply.ready||reply.status>=0))throw std::runtime_error(failure);
+    if(serviced<0&&(!reply.ready||reply.status>=0))fail(request,failure);
    }
-   if(reply.status==-EACCES||reply.status==-EPERM)throw std::runtime_error("SMB access denied. Check your sign-in and share permissions.");
-   if(reply.status<0||(!byteResult&&reply.status!=0))throw std::runtime_error(failure);
+   if(reply.status<0||(request!=ReadRequest&&reply.status!=0))fail(request,failure);
    return reply.status;
   }catch(...){
    // Complete outstanding callbacks while their buffers still exist.
@@ -166,6 +266,7 @@ class Session {
 
  void connect(const Login& login,const std::string& share){
   if(check)check(owner);
+  const std::string ip=resolveHost(login.address.host,check,owner);
   ctx=smb2_init_context();
   if(!ctx)throw std::runtime_error("Could not start SMB");
   smb2_set_authentication(ctx,SMB2_SEC_NTLMSSP);
@@ -175,16 +276,16 @@ class Session {
   if(slash!=std::string::npos)smb2_set_domain(ctx,login.user.substr(0,slash).c_str());
   smb2_set_user(ctx,login.user.substr(slash==std::string::npos?0:slash+1).c_str());
   smb2_set_password(ctx,login.password.c_str());
-  const std::string server=login.address.host+(login.address.port==445?"":":"+num(login.address.port));
+  const std::string server=ip+(login.address.port==445?"":":"+num(login.address.port));
   reply=Reply();
   wait(smb2_connect_share_async(ctx,server.c_str(),share.c_str(),NULL,completed,&reply),
-       "Could not connect over SMB. Check the address and sign-in.");
+       "Could not reach SMB on this server. Check its address, network and file sharing.",ConnectRequest);
  }
 
  std::vector<Entry> shares(){
   reply=Reply();
   wait(smb2_share_enum_async(ctx,SMB2_SHARE_INFO_1,sharesCompleted,&reply),
-       "Could not list shares. Try an address like 192.168.1.20/Share.");
+       "Could not list shares.",ShareListRequest);
   smb2_share_enum_reply* shares=static_cast<smb2_share_enum_reply*>(reply.data);
   std::vector<Entry> entries;
   if(!shares)throw std::runtime_error("SMB server returned no share list");
@@ -245,7 +346,7 @@ class Session {
 
  int read(smb2fh* handle,char* buffer,int size,U64 offset){
   reply=Reply();
-  return wait(smb2_pread_async(ctx,handle,(uint8_t*)buffer,size,offset,completed,&reply),"Could not read the SMB file",true);
+  return wait(smb2_pread_async(ctx,handle,(uint8_t*)buffer,size,offset,completed,&reply),"Could not read the SMB file",ReadRequest);
  }
 };
 

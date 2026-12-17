@@ -6,7 +6,11 @@ root=Path(__file__).resolve().parents[1]
 (root/'dist').mkdir(exist_ok=True)
 layout=json.loads((root/'build/font-layout.json').read_text())
 atlas=Image.open(root/'assets/font.png').convert('RGBA')
-scenes=[(0,'browse',''),(1,'transfers',''),(2,'connection',''),(3,'settings',''),(1,'menu','sidebar'),(2,'google-qr','google'),(3,'report-qr','report'),(3,'xbbm-updates','updates'),(3,'xbbm-history','history'),(3,'update-confirm','update-confirm')]
+scenes=[(0,'browse',''),(1,'transfers',''),(2,'connection',''),(3,'settings',''),(1,'menu','sidebar'),
+        (2,'keyboard','keyboard'),(2,'number-pad','numpad'),(2,'saved-servers','saved'),
+        (2,'smb-help','smb-help'),(3,'accent-picker','accent'),(2,'google-qr','google'),
+        (3,'report-qr','report'),(3,'xbbm-updates','updates'),(3,'xbbm-history','history'),
+        (3,'update-confirm','update-confirm')]
 clipped=[]
 for tab,name,flag in scenes:
  args=[str(root/'build/preview'),str(tab)]+([flag] if flag else [])
@@ -37,5 +41,5 @@ for tab,name,flag in scenes:
   image=Image.alpha_composite(image,overlay)
  image.convert('RGB').save(root/'dist'/f'Transfer360-{name}.png')
 (root/'build/preview-clipping.json').write_text(json.dumps(clipped,indent=2))
-print('Rendered 10 native screens with the shipped font atlas. Clipped strings:',len(clipped))
+print(f'Rendered {len(scenes)} native screens with the shipped font atlas. Clipped strings:',len(clipped))
 for c in clipped:print(c['scene']+': '+c['text']+' -> '+c['visible'])

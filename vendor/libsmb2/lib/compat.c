@@ -745,7 +745,11 @@ int poll(struct pollfd *fds, unsigned int nfds, int timo)
                         if(fds[i].events & POLLOUT && FD_ISSET(fd, &ofds))
                                 fds[i].revents |= POLLOUT;
                         if(FD_ISSET(fd, &efds))
+#ifdef XBOX_360_PLATFORM
+                                fds[i].revents |= POLLERR;
+#else
                                 fds[i].revents |= POLLHUP;
+#endif
                 }
         }
 #endif

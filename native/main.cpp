@@ -29,6 +29,7 @@ struct Lock { CRITICAL_SECTION* p; Lock(CRITICAL_SECTION&v):p(&v){EnterCriticalS
 static Model model;
 static SMB::Login activeSmb;
 static std::string draftPassword,editPassword;
+static const size_t maxServers=32;
 static volatile LONG quitting=0;
 static bool exitNow=false;
 static HANDLE ioWake=NULL;
@@ -67,7 +68,12 @@ static bool replaceStateFile(const std::string&temp,const std::string&dest,const
 }
 static bool persistState(const Model&m){
  std::string cfg=enc(m.host)+"\t"+num((U64)m.port)+"\t"+enc(m.key)+"\t"+enc(m.destination)+"\t"+num((U64)m.accent)+"\t"+num((U64)m.xbbm.channel)+"\t"+(m.xbbm.automatic?"1":"0")+"\t"+TRANSFER360_VERSION
-     +"\t"+enc(m.serverAddress)+"\t"+enc(m.serverUser)+"\t"+(m.direct?"1":"0")+"\n";
+     +"\t"+enc(m.serverAddress)+"\t"+enc(m.serverUser)+"\t"+(m.direct?"1":"0")+"\t";
+ for(size_t i=0;i<m.servers.size();++i){
+  if(i)cfg+=';';
+  cfg+=enc(m.servers[i].address)+","+enc(m.servers[i].user);
+ }
+ cfg+='\n';
  if(!writeSmall("D:\\transfer360.cfg.new",cfg)||!replaceStateFile("D:\\transfer360.cfg.new","D:\\transfer360.cfg","D:\\transfer360.cfg.backup"))return false;
  std::string queue;
  for(size_t i=0;i<m.jobs.size();++i){
@@ -89,7 +95,7 @@ static void writeLogLines(const std::vector<std::string>&lines){
 static DWORD WINAPI ioWorker(void*){
  for(;;){
   Model saved;unsigned long revision=0;bool dirty=false;
-  {Lock l(modelLock);revision=saveRevision;dirty=revision!=completedSaveRevision;if(dirty){saved.host=model.host;saved.port=model.port;saved.key=model.key;saved.destination=model.destination;saved.accent=model.accent;saved.xbbm=model.xbbm;saved.jobs=model.jobs;saved.serverAddress=model.serverAddress;saved.serverUser=model.serverUser;saved.direct=model.direct;}}
+  {Lock l(modelLock);revision=saveRevision;dirty=revision!=completedSaveRevision;if(dirty){saved.host=model.host;saved.port=model.port;saved.key=model.key;saved.destination=model.destination;saved.accent=model.accent;saved.xbbm=model.xbbm;saved.jobs=model.jobs;saved.serverAddress=model.serverAddress;saved.serverUser=model.serverUser;saved.direct=model.direct;saved.servers=model.servers;}}
   std::vector<std::string>logs;
   {Lock l(logLock);logs.swap(pendingLogs);}
   // Both locks are released before ANY file operations, including diagnostics.
@@ -103,6 +109,31 @@ static DWORD WINAPI ioWorker(void*){
  }
  return 0;
 }
+static bool rememberServer(std::vector<ServerProfile>& servers,const std::string& address,const std::string& user){
+ for(size_t i=0;i<servers.size();++i)
+  if(servers[i].address==address&&servers[i].user==user)return true;
+ if(servers.size()>=maxServers)return false;
+ servers.push_back(ServerProfile(address,user));
+ return true;
+}
+static void loadServers(const std::vector<std::string>& config){
+ if(config.size()>=12){
+  const std::vector<std::string> entries=split(config[11].substr(0,config[11].find_first_of("\r\n")),';');
+  for(size_t i=0;i<entries.size()&&model.servers.size()<maxServers;++i){
+   const std::vector<std::string> profile=split(entries[i],',');
+   if(profile.size()!=2)continue;
+   SMB::Address address;
+   const std::string user=dec(profile[1]);
+   if(SMB::validUser(user)&&SMB::parseAddress(dec(profile[0]),address,true))
+    rememberServer(model.servers,SMB::formatAddress(address),user);
+  }
+ }else{
+  // The previous build remembered one server in the connection form.
+  SMB::Address address;
+  if(SMB::validUser(model.serverUser)&&SMB::parseAddress(model.serverAddress,address,true))
+   rememberServer(model.servers,SMB::formatAddress(address),model.serverUser);
+ }
+}
 static void load(){
  std::string cfg=readSmall("D:\\transfer360.cfg");
  std::vector<std::string>v=split(cfg,'\t');
@@ -111,6 +142,7 @@ static void load(){
  if(v.size()>=8){model.xbbm.automatic=atoi(v[6].c_str())!=0;std::string old=v[7];if(!old.empty()&&old[old.size()-1]=='\n')old.erase(old.size()-1);if(old==TRANSFER360_VERSION)model.xbbm.channel=atoi(v[5].c_str())?1:0;}
  model.direct=!model.paired;
  if(v.size()>=11){model.serverAddress=dec(v[8]);model.serverUser=dec(v[9]);model.direct=atoi(v[10].c_str())!=0;}
+ loadServers(v);
  }
  // An empty existing queue is valid. Do not resurrect its older backup.
  std::string saved=GetFileAttributes("D:\\transfer360-queue.txt")!=INVALID_FILE_ATTRIBUTES?readSmall("D:\\transfer360-queue.txt"):readSmall("D:\\transfer360-queue.backup");
@@ -124,7 +156,7 @@ static void load(){
   if(j.state==3)j.done=j.size;
   model.jobs.push_back(j);
  }
- if(recovered){model.status="Recovered downloads are paused. Open Transfers and press A to resume one.";logText("Recovery: paused "+num((U64)recovered)+" unfinished downloads");}
+ if(recovered){model.status="Recovered downloads are paused. Open Transfers to resume them.";logText("Recovery: paused "+num((U64)recovered)+" unfinished downloads");}
 }
 static int jobIndex(const Job&j){
  for(size_t i=0;i<model.jobs.size();++i){
@@ -153,7 +185,7 @@ struct Http {
  ~Http(){if(sock!=INVALID_SOCKET)closesocket(sock);}
  void check(){if(quitting||(owner&&!transferAllowed(*owner)))throw TransferCanceled();}
  void waitReady(bool writing,DWORD started){
-  for(;;){check();if(GetTickCount()-started>=timeoutMs)throw std::runtime_error(writing?"Network send timed out":"Server stopped responding. Press A to retry.");
+  for(;;){check();if(GetTickCount()-started>=timeoutMs)throw std::runtime_error(writing?"Network send timed out":"Server stopped responding. Try again.");
    fd_set ready,errors;FD_ZERO(&ready);FD_ZERO(&errors);FD_SET(sock,&ready);FD_SET(sock,&errors);timeval tick={0,100000};
    int rc=select(0,writing?NULL:&ready,writing?&ready:NULL,&errors,&tick);
    if(rc<0)throw std::runtime_error("Network poll failed (error "+num((U64)WSAGetLastError())+")");
@@ -225,13 +257,11 @@ static void remoteList(const std::string& path){
 static void connectSmb(){
  SMB::Login login;
  {Lock l(modelLock);
-  if(!SMB::parseAddress(model.serverAddress,login.address))throw std::runtime_error("Enter a server IP address");
+  if(!SMB::parseAddress(model.serverAddress,login.address,true))throw std::runtime_error(SMB::addressError(model.serverAddress));
   login.user=model.serverUser;
   login.password=draftPassword;
  }
- const size_t domain=login.user.find('\\');
- if(login.user.empty()||(domain!=std::string::npos&&(domain==0||domain+1==login.user.size()||
-     login.user.find('\\',domain+1)!=std::string::npos)))throw std::runtime_error("Enter your server username");
+ if(!SMB::validUser(login.user))throw std::runtime_error("Enter your SMB username");
  if(login.password.empty())throw std::runtime_error("Enter your server password");
  const std::string path=login.address.share;
  std::vector<Entry> entries=SMB::list(login,path,checkSmb);
@@ -242,6 +272,7 @@ static void connectSmb(){
   activeSmb=login;
   model.direct=true;
   model.smbConnected=true;
+  model.signedInAddress=model.serverAddress=SMB::formatAddress(login.address);
   model.signedInUser=login.user;
   model.companionOpen=false;
   model.tab=0;
@@ -284,7 +315,7 @@ static void refreshFiles(){
 static void queueFiles(const std::string&path,const std::string&name,bool folder){
  Model before;SMB::Login login;{Lock l(modelLock);before=model;if(before.direct&&before.smbConnected)login=activeSmb;}
  if(!before.serverReady())throw std::runtime_error("Sign in under Connection");
- if(before.destination.empty())throw std::runtime_error("Choose an Xbox destination folder first. Press Y in the right pane.");
+ if(before.destination.empty())throw std::runtime_error("Set a download destination in the Xbox storage pane.");
  std::vector<Entry>list;
  if(folder&&before.direct)list=SMB::manifest(login,path,checkSmb);
  else if(folder){Http h;h.open(before.host,before.port,"/api/manifest?path="+enc(path),before.key);list=parseEntries(h.body());}
@@ -377,7 +408,7 @@ static void download(const Job&j){
    const int wanted=(int)std::min((U64)buffer.size(),j.size-written);
    const int n=j.smb?smb.read(&buffer[0],wanted,written):h.read(&buffer[0],wanted);
    if(n>wanted)throw std::runtime_error("Server returned more data than requested");
-   if(n<=0)throw std::runtime_error("Connection ended before the file was complete. Press A to resume.");
+   if(n<=0)throw std::runtime_error("Connection ended before the file was complete. Resume it in Transfers.");
    if(first)phase(j,"Writing data");
    DWORD count=0;
    if(!WriteFile(file,&buffer[0],n,&count,NULL)||count!=(DWORD)n)throw std::runtime_error(winError("Storage write failed"));
@@ -420,7 +451,7 @@ static HANDLE startWorker(LPTHREAD_START_ROUTINE entry,DWORD processor){
 }
 static bool running(HANDLE h){if(!h)return false;DWORD code=0;return GetExitCodeThread(h,&code)&&code==STILL_ACTIVE;}
 static void renderShutdown(GPU&gpu){Model frame;{Lock l(modelLock);frame=makeFrameModel(model);}gpu.begin();draw(gpu,frame,GetTickCount());gpu.end();Sleep(1);}
-extern "C" void __cdecl main(){if(GetFileAttributes("D:\\update-stage\\transaction.txt")!=INVALID_FILE_ATTRIBUTES&&GetFileAttributes("D:\\install.xex")!=INVALID_FILE_ATTRIBUTES){XLaunchNewImage("D:\\install.xex",0);return;}InitializeCriticalSection(&modelLock);InitializeCriticalSection(&logLock);ioWake=CreateEvent(NULL,FALSE,FALSE,NULL);logText("Starting Transfer360 " TRANSFER360_VERSION);mountDrive("Hdd1:","\\Device\\Harddisk0\\Partition1");mountDrive("Usb0:","\\Device\\Mass0");mountDrive("Usb1:","\\Device\\Mass1");mountDrive("Usb2:","\\Device\\Mass2");load();if(model.destination.empty()){const char*roots[]={"Hdd1:","Usb0:","D:"};for(int i=0;i<3;++i)if(exists(std::string(roots[i])+"\\")){model.destination=std::string(roots[i])+"\\Transfers";break;}}localList("");XNetStartupParams params;ZeroMemory(&params,sizeof(params));params.cfgSizeOfStruct=sizeof(params);params.cfgFlags=XNET_STARTUP_BYPASS_SECURITY;params.cfgSockDefaultRecvBufsizeInK=128;params.cfgSockDefaultSendBufsizeInK=32;int rc=XNetStartup(&params);WSADATA wsa;if(rc||WSAStartup(MAKEWORD(2,2),&wsa))status("Error: Network startup failed. Check the Xbox network settings.");HANDLE io=startWorker(ioWorker,3);GPU gpu;if(!gpu.init()){logText("Fatal: could not initialize graphics or load assets");XLaunchNewImage(NULL,0);return;}HANDLE control=startWorker(controlWorker,2),transfers=startWorker(downloadWorker,4),updates=startWorker(updateWorker,5);if(!io||!control||!transfers||!updates)status("Error: Could not start background workers. Restart the app.");if(model.xbbm.automatic&&updates)queueGitHubCheck();if(!model.direct&&model.paired)enqueueCommand(2,"");Stick stick;WORD old=0;int padIndex=0;DWORD repeat=0;WORD lastDpad=0;bool screenSaverBlocked=false;DWORD nextGooglePoll=0,nextReportPoll=0;while(!exitNow&&!launchInstaller){XINPUT_STATE state;ZeroMemory(&state,sizeof(state));bool got=false;for(int i=0;i<4;++i)if(XInputGetState(i,&state)==ERROR_SUCCESS){padIndex=i;got=true;break;}WORD now=got?state.Gamepad.wButtons:0,pressed=now&~old;old=now;DWORD tick=GetTickCount();int d=stick.update(got?state.Gamepad.sThumbLX:0,got?state.Gamepad.sThumbLY:0,tick);WORD dp=now&(XINPUT_GAMEPAD_DPAD_UP|XINPUT_GAMEPAD_DPAD_DOWN|XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_DPAD_RIGHT);if(dp){if(dp!=lastDpad){repeat=tick+400;d=dp&XINPUT_GAMEPAD_DPAD_UP?1:dp&XINPUT_GAMEPAD_DPAD_DOWN?2:dp&XINPUT_GAMEPAD_DPAD_LEFT?3:4;}else if((LONG)(tick-repeat)>=0){repeat=tick+150;d=dp&XINPUT_GAMEPAD_DPAD_UP?1:dp&XINPUT_GAMEPAD_DPAD_DOWN?2:dp&XINPUT_GAMEPAD_DPAD_LEFT?3:4;}}lastDpad=dp;if(d)handleDirection(d);if(pressed)buttons(pressed);if((LONG)(tick-nextGooglePoll)>=0){bool poll=false;{Lock l(modelLock);poll=model.googleOverlay&&!model.busy;}if(poll)enqueueCommand(9);nextGooglePoll=tick+2500;}if((LONG)(tick-nextReportPoll)>=0){bool poll=false;{Lock l(modelLock);poll=model.xbbm.page==XBBM::Report&&model.reportState!=6&&!model.reportId.empty()&&model.paired&&!model.busy;}if(poll)enqueueCommand(16);nextReportPoll=tick+10000;}Model frame;{Lock l(modelLock);frame=makeFrameModel(model);}bool active=frame.totalActive>0||frame.updateDialog==2;gpu.begin();draw(gpu,frame,tick);gpu.end();if(active!=screenSaverBlocked){XEnableScreenSaver(active?FALSE:TRUE);screenSaverBlocked=active;}}InterlockedExchange(&quitting,1);{Lock l(modelLock);model.status="Stopping downloads and saving partial files...";saveLocked();}
+extern "C" void __cdecl main(){if(GetFileAttributes("D:\\update-stage\\transaction.txt")!=INVALID_FILE_ATTRIBUTES&&GetFileAttributes("D:\\install.xex")!=INVALID_FILE_ATTRIBUTES){XLaunchNewImage("D:\\install.xex",0);return;}InitializeCriticalSection(&modelLock);InitializeCriticalSection(&logLock);ioWake=CreateEvent(NULL,FALSE,FALSE,NULL);logText("Starting Transfer360 " TRANSFER360_VERSION);mountDrive("Hdd1:","\\Device\\Harddisk0\\Partition1");mountDrive("Usb0:","\\Device\\Mass0");mountDrive("Usb1:","\\Device\\Mass1");mountDrive("Usb2:","\\Device\\Mass2");load();if(model.destination.empty()){const char*roots[]={"Hdd1:","Usb0:","D:"};for(int i=0;i<3;++i)if(exists(std::string(roots[i])+"\\")){model.destination=std::string(roots[i])+"\\Transfers";break;}}localList("");XNetStartupParams params;ZeroMemory(&params,sizeof(params));params.cfgSizeOfStruct=sizeof(params);params.cfgFlags=XNET_STARTUP_BYPASS_SECURITY;params.cfgSockDefaultRecvBufsizeInK=128;params.cfgSockDefaultSendBufsizeInK=32;int rc=XNetStartup(&params);WSADATA wsa;if(rc||WSAStartup(MAKEWORD(2,2),&wsa))status("Error: Network startup failed. Check the Xbox network settings.");HANDLE io=startWorker(ioWorker,3);GPU gpu;if(!gpu.init()){logText("Fatal: could not initialize graphics or load assets");XLaunchNewImage(NULL,0);return;}HANDLE control=startWorker(controlWorker,2),transfers=startWorker(downloadWorker,4),updates=startWorker(updateWorker,5);if(!io||!control||!transfers||!updates)status("Error: Could not start background workers. Restart the app.");if(model.xbbm.automatic&&updates)queueGitHubCheck();if(!model.direct&&model.paired)enqueueCommand(2,"");Stick stick;WORD old=0;bool leftTrigger=false;int padIndex=0;DWORD repeat=0;WORD lastDpad=0;bool screenSaverBlocked=false;DWORD nextGooglePoll=0,nextReportPoll=0;while(!exitNow&&!launchInstaller){XINPUT_STATE state;ZeroMemory(&state,sizeof(state));bool got=false;for(int i=0;i<4;++i)if(XInputGetState(i,&state)==ERROR_SUCCESS){padIndex=i;got=true;break;}WORD now=got?state.Gamepad.wButtons:0,pressed=now&~old;old=now;DWORD tick=GetTickCount();int d=stick.update(got?state.Gamepad.sThumbLX:0,got?state.Gamepad.sThumbLY:0,tick);WORD dp=now&(XINPUT_GAMEPAD_DPAD_UP|XINPUT_GAMEPAD_DPAD_DOWN|XINPUT_GAMEPAD_DPAD_LEFT|XINPUT_GAMEPAD_DPAD_RIGHT);if(dp){if(dp!=lastDpad){repeat=tick+400;d=dp&XINPUT_GAMEPAD_DPAD_UP?1:dp&XINPUT_GAMEPAD_DPAD_DOWN?2:dp&XINPUT_GAMEPAD_DPAD_LEFT?3:4;}else if((LONG)(tick-repeat)>=0){repeat=tick+150;d=dp&XINPUT_GAMEPAD_DPAD_UP?1:dp&XINPUT_GAMEPAD_DPAD_DOWN?2:dp&XINPUT_GAMEPAD_DPAD_LEFT?3:4;}}lastDpad=dp;if(d)handleDirection(d);bool trigger=got&&state.Gamepad.bLeftTrigger>30;if(pressed||(trigger&&!leftTrigger))buttons(pressed,trigger&&!leftTrigger);leftTrigger=trigger;if((LONG)(tick-nextGooglePoll)>=0){bool poll=false;{Lock l(modelLock);poll=model.googleOverlay&&!model.busy;}if(poll)enqueueCommand(9);nextGooglePoll=tick+2500;}if((LONG)(tick-nextReportPoll)>=0){bool poll=false;{Lock l(modelLock);poll=model.xbbm.page==XBBM::Report&&model.reportState!=6&&!model.reportId.empty()&&model.paired&&!model.busy;}if(poll)enqueueCommand(16);nextReportPoll=tick+10000;}Model frame;{Lock l(modelLock);frame=makeFrameModel(model);}bool active=frame.totalActive>0||frame.updateDialog==2;gpu.begin();draw(gpu,frame,tick,frame.passwordVisible?&editPassword:NULL);gpu.end();if(active!=screenSaverBlocked){XEnableScreenSaver(active?FALSE:TRUE);screenSaverBlocked=active;}}InterlockedExchange(&quitting,1);{Lock l(modelLock);model.status="Stopping downloads and saving partial files...";saveLocked();}
  DWORD stopping=GetTickCount();while((running(control)||running(transfers)||running(updates))&&GetTickCount()-stopping<10000)renderShutdown(gpu);
  logText("Returning to system dashboard");{Lock l(modelLock);saveLocked();}InterlockedExchange(&ioStopping,1);SetEvent(ioWake);
  stopping=GetTickCount();while(running(io)&&GetTickCount()-stopping<3000)renderShutdown(gpu);

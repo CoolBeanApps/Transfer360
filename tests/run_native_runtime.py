@@ -59,6 +59,21 @@ def make_certificate(base):
     return key, pem
 
 
+def standard_smb_errors(server, command):
+    from impacket.nt_errors import STATUS_MORE_PROCESSING_REQUIRED, STATUS_SUCCESS
+    from impacket.smb3structs import SMB2Error
+
+    def handle(*args):
+        reply, packets, status = original(*args)
+        if status in (STATUS_SUCCESS, STATUS_MORE_PROCESSING_REQUIRED):
+            return reply, packets, status
+        # Impacket sends the success layout on these failures. Use the SMB2
+        # ERROR reply layout so the native client can read the real status.
+        return [SMB2Error()], None, status
+
+    original = server.hookSmb2Command(command, handle)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--smb', action='store_true', help='also run a loopback SMB2 fixture (requires impacket)')
@@ -73,6 +88,7 @@ def main():
         smb = None
         if options.smb:
             from impacket.ntlm import compute_nthash
+            from impacket.smb3structs import SMB2_SESSION_SETUP, SMB2_TREE_CONNECT
             from impacket.smbserver import SimpleSMBServer
             smb_root = base/'smb'
             (smb_root/'Media').mkdir(parents=True)
@@ -83,6 +99,8 @@ def main():
             smb.addShare('Hidden$', str(smb_root), readOnly='yes')
             smb.setSMB2Support(True)
             smb.addCredential('transfer-test', 0, '', compute_nthash('Fixture-Smb!42').hex())
+            standard_smb_errors(smb.getServer(), SMB2_SESSION_SETUP)
+            standard_smb_errors(smb.getServer(), SMB2_TREE_CONNECT)
         for name in ('payload.bin', 'restart.bin'):
             (share/name).write_bytes(payload)
         (share/'empty.bin').touch()

@@ -99,7 +99,9 @@ with zipfile.ZipFile(package,'w',zipfile.ZIP_DEFLATED,9) as z:
  for name in ['README.md','BUILD.md','LICENSE','VALIDATION.md','GOOGLE-DRIVE.md','XBBM.md']:z.write(root/name,prefix+name)
  z.write(yml,prefix+'ZimaOS/Transfer360-ZimaOS.yml');z.write(source,prefix+'Source/Transfer360-Source.zip')
  if compiled:z.write(root/'build/build.json',prefix+'Source/build.json')
- for name in ['browse','transfers','connection','settings','menu','google-qr','report-qr','xbbm-updates','xbbm-history','update-confirm']:z.write(dist/f'Transfer360-{name}.png',prefix+f'Preview/{name}.png')
+ for name in ['browse','transfers','connection','settings','menu','keyboard','number-pad','saved-servers',
+              'smb-help','accent-picker','google-qr','report-qr','xbbm-updates','xbbm-history','update-confirm']:
+  z.write(dist/f'Transfer360-{name}.png',prefix+f'Preview/{name}.png')
 with zipfile.ZipFile(package) as z:
  assert z.testzip() is None
  if compiled:assert z.read(prefix+'USB/Transfer360/default.xex')==(root/'build/default.xex').read_bytes()

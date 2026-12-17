@@ -1453,6 +1453,17 @@ smb2_service_fd(struct smb2_context *smb2, t_socket fd, int revents)
 #endif
 
         if (revents & POLLERR) {
+#ifdef XBOX_360_PLATFORM
+                /* XNet reports failed nonblocking connects through select's
+                 * exception set. Its socket options do not include SO_ERROR. */
+                smb2_set_error(smb2, "SMB socket connection failed");
+                if (smb2->connect_cb) {
+                        smb2->connect_cb(smb2, WSAECONNREFUSED, NULL, smb2->connect_data);
+                        smb2->connect_cb = NULL;
+                }
+                ret = -1;
+                goto out;
+#else
                 int err = 0;
                 socklen_t err_size = sizeof(err);
 
@@ -1483,6 +1494,7 @@ smb2_service_fd(struct smb2_context *smb2, t_socket fd, int revents)
                 }
                 ret = -1;
                 goto out;
+#endif
         }
         if (revents & POLLHUP) {
                 /*
@@ -1540,6 +1552,7 @@ smb2_service_fd(struct smb2_context *smb2, t_socket fd, int revents)
         }
 
         if (!SMB2_VALID_SOCKET(smb2->fd) && revents & POLLOUT) {
+#ifndef XBOX_360_PLATFORM
                 int err = 0;
                 socklen_t err_size = sizeof(err);
 
@@ -1570,6 +1583,7 @@ smb2_service_fd(struct smb2_context *smb2, t_socket fd, int revents)
                         ret = -1;
                         goto out;
                 }
+#endif
                 smb2->fd = fd;
 
                 smb2_close_connecting_fds(smb2);
@@ -1720,7 +1734,11 @@ connect_async_ai(struct smb2_context *smb2, const struct addrinfo *ai, int *fd_o
                 }
         } else
 #endif
+#ifdef XBOX_360_PLATFORM
+        fd = socket(family, SOCK_STREAM, IPPROTO_TCP);
+#else
         fd = socket(family, SOCK_STREAM, 0);
+#endif
         if (!SMB2_VALID_SOCKET(fd)) {
                 smb2_set_error(smb2, "Failed to open smb2 socket. "
                                "Errno:%s(%d).", strerror(errno), errno);

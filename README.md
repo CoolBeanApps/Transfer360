@@ -1,18 +1,22 @@
-# Transfer360 0.3.0-dev.1
+# Transfer360 0.3.1-dev.1
 
 Transfer360 downloads files and folders from SMB shares to your Xbox 360 hard drive or USB storage.
 
 ## Connect to your server
 
-1. Use an existing SMB2 or SMB3 share on your NAS, PC or server. Give your server account read access to the folders you want to download.
-2. In **Connection**, enter the **Server IP address**, **Username** and **Password**. Select **Connect**.
+1. Use an existing SMB2 or SMB3 share on your NAS, PC or server. Give your SMB account read access to the folder you want to download.
+2. In **Connection**, enter the **Server address**, **Username** and **Password**. Select **Connect**.
 3. Open a share, select a file or folder and press **RB**. In the Xbox storage pane, open a folder and press **Y** to make it the download destination.
 
-Direct connections use TCP 445 and require SMB signing. If the server restricts share listing, enter the share name after the address, such as `192.168.1.20/Downloads`. A server with a custom SMB port can be entered as `192.168.1.20:1445`. Domain accounts can use `DOMAIN\username`.
+Enter the server's local IPv4 address or a hostname the Xbox can resolve. Add the share name to open it directly, such as `192.168.1.20/Downloads` or `smb://nas.home/Downloads`. Windows share paths like `\\nas.home\Downloads` also work. The app uses SMB signing and the standard SMB port, TCP 445. Domain accounts can use `DOMAIN\username`.
 
-The app remembers the address and username. Enter the password again after relaunching the app. Sign in to the same account before resuming a saved SMB transfer. SMB reads the server's shared folders directly and requires no Transfer360 companion install.
+Select **Save server** to keep the address and username. Use **Saved servers** to pick one or remove an entry. Passwords stay in the running app. Enter the password again after relaunch, and sign in to the matching account before resuming a saved SMB transfer.
 
-On a server with built-in Samba, grant the account access to the relevant share in the server's file settings. A server's web dashboard login only works if that account also has SMB access. [Samba share and account setup on ZimaOS](https://www.zimaspace.com/docs/zimaos/samba-member-setup).
+Press **X** on Connection for SMB help. If you use ZimaOS, open Files, choose **Share Samba** for the folder, and grant your member account read access. Use the share address and credentials assigned to that account. [ZimaOS Samba share setup](https://www.zimaspace.com/docs/zimaos/samba-member-setup).
+
+## Settings
+
+Settings has two columns. Open **Accent color** to choose a color. Ocean is the default for fresh installs. The muted Dropbox and Google Drive entries mark future direct connections. **Settings → Companion** opens companion pairing and the bridge-based Google Drive connection.
 
 ## XBBM update and report tools
 
@@ -116,15 +120,16 @@ FTP and FTPS sources are available in the companion browser. FTP credentials are
 | X in Transfers | Cancel the selected transfer |
 | Y in Transfers | Remove completed and canceled entries from the queue |
 | Start in Transfers | Pause or resume the whole queue |
-| Left / right on appearance colors | Highlight Mint, Ocean, Violet or Amber |
-| A on appearance colors | Apply the highlighted color |
+| Left / right in Settings | Move between columns |
+| A on Accent color | Open the picker. Highlight a color with Up / Down and apply with A |
+| X in Connection | Open SMB help |
 | B in Connection or Settings | Return to the sidebar |
 | Up / down in XBBM updates | Follow the visible vertical buttons |
 | D-pad in XBBM reports | Move around the visible 2 × 2 button grid |
 | B during update download | Cancel preparation; installed app stays intact |
 | Back | Confirm return to the system dashboard |
 
-Use the on-screen keyboard with **A** to type, **X** to delete, **Y** to cycle lowercase, uppercase and symbols, and **RB** for a space. **Start** saves the field and **B** cancels. The password is masked during entry.
+Use **A** to select a key, **X** for Backspace, **Y** for Space, and **LB/RB** to move the cursor. **LT** switches to symbols. Click the left stick for Caps. **Back** switches between the full keyboard and number pad, and clicking the right stick shows or hides the password while you edit it. **Start** saves the field and **B** cancels.
 
 The default destination is `Hdd1:\Transfers`, falling back to USB or app storage when needed. The folder is created on the first download. You can browse an existing folder in the right pane and press Y to use it instead. Existing destination files are never overwritten.
 
@@ -144,7 +149,7 @@ The default destination is `Hdd1:\Transfers`, falling back to USB or app storage
 Xbox files, beside `default.xex`:
 
 - `transfer360.log` and `transfer360.old.log`: network, storage and completion/failure messages. These remain local; XBBM sends only selected anonymous counters and fixed event names.
-- `transfer360.cfg` and `.backup`: server address, username, any companion pairing key, destination, accent and XBBM preferences.
+- `transfer360.cfg` and `.backup`: last-used and saved SMB addresses and usernames, any companion pairing key, destination, accent and XBBM preferences.
 - `transfer360-queue.txt` and `.backup`: saved queue and recovery copy. Companion jobs include pairing keys. SMB jobs record the account and server address.
 
 ZimaOS files:

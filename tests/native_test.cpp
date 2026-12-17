@@ -18,25 +18,28 @@ int main(){
  for(int i=0;i<4;++i){assert(menu.tab==order[i]&&sidebarPosition(menu.tab)==i);if(i<3)navigate(menu,2);}
  navigate(menu,2);assert(menu.tab==3);navigate(menu,1);assert(menu.tab==1);navigate(menu,1);assert(menu.tab==0);navigate(menu,1);assert(menu.tab==2);navigate(menu,1);assert(menu.tab==2);
  navigate(menu,4);assert(!menu.sidebarFocus&&!enterPage(menu));
- // The sign-in fields and Connect form one vertical column.
- for(int i=UserField;i<=ConnectButton;++i){navigate(menu,2);assert(menu.connectionIndex==i);}
- navigate(menu,2);assert(menu.connectionIndex==ConnectButton);
- navigate(menu,4);assert(menu.connectionIndex==ConnectButton);
- navigate(menu,1);assert(menu.connectionIndex==PasswordField);
- navigate(menu,3);assert(menu.sidebarFocus&&menu.connectionIndex==PasswordField);
- menu.tab=3;enterPage(menu);int accent=menu.accent;
- for(int i=1;i<4;++i){navigate(menu,4);assert(menu.colorFocus==i&&menu.accent==accent&&!menu.sidebarFocus);}
- navigate(menu,4);assert(menu.colorFocus==3);assert(applyAccent(menu)&&menu.accent==3);
- for(int i=2;i>=0;--i){navigate(menu,3);assert(menu.colorFocus==i&&menu.accent==3&&!menu.sidebarFocus);}
- navigate(menu,3);assert(!menu.sidebarFocus&&menu.colorFocus==0&&menu.accent==3);applyAccent(menu);assert(menu.accent==0);
- // Settings follows the on-screen row order.
- for(int row=1;row<=CompanionSettings;++row){navigate(menu,2);assert(menu.settingsIndex==row);}
+ // Connection follows the order of its fields and actions.
+ for(int i=UserField;i<=SavedServersButton;++i){navigate(menu,2);assert(menu.connectionIndex==i);}
+ navigate(menu,2);assert(menu.connectionIndex==SavedServersButton);
+ navigate(menu,4);assert(menu.connectionIndex==SavedServersButton);
+ navigate(menu,1);assert(menu.connectionIndex==SaveServerButton);
+ navigate(menu,3);assert(menu.sidebarFocus&&menu.connectionIndex==SaveServerButton);
+ // The Settings columns preserve the row when switching sides.
+ menu.tab=3;enterPage(menu);assert(menu.accent==Ocean&&menu.settingsIndex==ConnectionSettings);
+ navigate(menu,4);assert(menu.settingsIndex==AppUpdates);
+ navigate(menu,2);assert(menu.settingsIndex==BugReport);
+ navigate(menu,3);assert(menu.settingsIndex==Refresh);
+ navigate(menu,2);assert(menu.settingsIndex==Appearance);
+ navigate(menu,2);assert(menu.settingsIndex==Appearance);
+ menu.panel=AccentPicker;
+ navigate(menu,2);assert(menu.colorFocus==Violet&&menu.accent==Ocean&&!menu.sidebarFocus);
+ assert(applyAccent(menu)&&menu.accent==Violet&&menu.panel==NoPanel);
+ navigate(menu,4);assert(menu.settingsIndex==CompanionSettings);
  navigate(menu,2);assert(menu.settingsIndex==CompanionSettings);
  navigate(menu,1);navigate(menu,1);assert(menu.settingsIndex==AppUpdates);
- navigate(menu,3);assert(menu.sidebarFocus);
  // Modal controls consume input and follow the visible row / grid positions.
  menu.sidebarFocus=false;menu.xbbm.page=XBBM::Updates;menu.xbbm.focus=0;
- for(int row=1;row<=6;++row){navigate(menu,2);assert(menu.xbbm.focus==row&&menu.settingsIndex==3&&!menu.sidebarFocus);}
+ for(int row=1;row<=6;++row){navigate(menu,2);assert(menu.xbbm.focus==row&&menu.settingsIndex==AppUpdates&&!menu.sidebarFocus);}
  assert(XBBM::activate(menu.xbbm)==XBBM::CloseModule);
  menu.xbbm.focus=3;bool automatic=menu.xbbm.automatic;assert(XBBM::activate(menu.xbbm)==XBBM::AutomaticChanged&&menu.xbbm.automatic!=automatic);
  menu.xbbm.working=true;menu.xbbm.focus=1;assert(XBBM::activate(menu.xbbm)==XBBM::NoAction);menu.xbbm.focus=5;assert(XBBM::activate(menu.xbbm)==XBBM::CancelDownload);
@@ -51,7 +54,11 @@ int main(){
  menu.keyboard=ServerPassword;menu.keyIndex=0;
  navigate(menu,3);assert(menu.keyIndex==9&&!menu.sidebarFocus);
  navigate(menu,2);assert(menu.keyIndex==19);
- for(int i=0;i<3;++i)assert(std::string(keyboardPages[i]).size()==40);
+ assert(std::string(keyboardKeys(menu)).size()==40);
+ menu.keyLayout=Symbols;assert(std::string(keyboardKeys(menu)).find('!')!=std::string::npos);
+ menu.keyLayout=NumberPad;menu.keyIndex=0;
+ navigate(menu,2);assert(menu.keyIndex==4&&keyboardColumns(menu)==4);
+ assert(std::string(keyboardKeys(menu)).size()==16);
  menu.keyboard=0;menu.quitConfirm=true;navigate(menu,3);assert(!menu.sidebarFocus);
  Model large;large.remoteIndex=9999;large.localIndex=9999;large.queueIndex=9999;
  for(int i=0;i<10000;++i){Entry e;e.name="Entry "+num((U64)i);e.path="local/"+e.name;large.remote.push_back(e);large.local.push_back(e);Job j;j.name=e.name;j.state=0;large.jobs.push_back(j);}
@@ -67,5 +74,5 @@ int main(){
  int prior=large.settingsIndex;large.tab=3;navigate(large,2);assert(large.settingsIndex==prior);
  large.queueIndex=-1;frame=makeFrameModel(large);assert(frame.queueIndex==-1&&frame.jobs.size()==4);
  std::cout<<"Native parsing, paths, FATX names, resume identity naming, address validation, stick drift and repeat checks passed.\n";
- std::cout<<"D-pad sidebar access, all four menus, A/Right entry, visual Settings order, confirm-to-apply colors, XBBM controls, keyboard isolation and bounded 10000-item frame snapshots passed.\n";
+ std::cout<<"D-pad sidebar access, all four menus, A/Right entry, two-column Settings, dedicated accent picker, XBBM controls, keyboard isolation and bounded 10000-item frame snapshots passed.\n";
 }

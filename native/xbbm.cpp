@@ -59,6 +59,9 @@ void draw(t360::Painter&p,const Config&c,const State&s,const View&v,unsigned acc
   button(p,830,508,325,std::string("Include safe log events: ")+(s.events?"On":"Off"),s.focus==1,!s.frozen,accent);
   button(p,491,574,325,v.txtSaved?"Xbox diagnostics sent":s.working?"Sending diagnostics...":"Send Xbox diagnostics",s.focus==2,v.paired&&!s.working&&!v.txtSaved&&v.reportState!=6,accent);
   button(p,830,574,325,"Close",s.focus==3,true,accent);
+  t360::controllerHint(p,491,630,t360::PadA,"Select");
+  if(v.paired)t360::controllerHint(p,656,630,t360::PadX,"Refresh");
+  t360::controllerHint(p,830,630,t360::PadB,"Back");
  }else{
   p.box(144,90,1056,596,0xff030405);
   p.text(168,102,s.page==History?"Previous versions":"Application updates",32,white,1000);
@@ -82,7 +85,8 @@ void draw(t360::Painter&p,const Config&c,const State&s,const View&v,unsigned acc
    p.text(686,355,v.progress.empty()?v.status:v.progress,18,s.working?accent:muted,492);
    p.text(686,418,"Release notes",20,white,492);paragraph(p,686,460,492,s.notes.empty()?"Release notes appear here after checking GitHub.":s.notes,6);
   }
+  t360::controllerHint(p,686,633,t360::PadA,"Select");
+  t360::controllerHint(p,856,633,t360::PadB,s.working?"Cancel download":"Back");
  }
- p.text(132,692,std::string("XBBM  |  ")+c.application+"  |  "+c.repository,16,muted,1050);
 }
 }

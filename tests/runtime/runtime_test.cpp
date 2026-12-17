@@ -19,39 +19,72 @@ static Job newJob(const std::string&name,const std::string&destination){
 }
 static bool payloadMatches(const std::string&path,size_t expected){std::string b=diskFile(path);if(b.size()!=expected)return false;for(size_t i=0;i<b.size();++i)if((unsigned char)b[i]!=(unsigned char)(i%256))return false;return true;}
 static bool serverIdle(){Lock l(modelLock);return !model.busy;}
+static void typeKey(char ch){
+ if(ch==' '){buttons(XINPUT_GAMEPAD_Y);return;}
+ const char* key=std::strchr(keyboardKeys(model),ch);
+ if(!key&&model.keyLayout==Symbols){buttons(0,true);key=std::strchr(keyboardKeys(model),ch);}
+ if(!key&&((ch>='a'&&ch<='z')||(ch>='A'&&ch<='Z'))){
+  buttons(XINPUT_GAMEPAD_LEFT_THUMB);
+  key=std::strchr(keyboardKeys(model),ch);
+ }
+ if(!key){buttons(0,true);key=std::strchr(keyboardKeys(model),ch);}
+ if(!key)throw std::runtime_error("Missing keyboard character");
+ model.keyIndex=(int)(key-keyboardKeys(model));
+ buttons(XINPUT_GAMEPAD_A);
+}
 static void testSmb(const char* port){
  const std::string password="Fixture-Smb!42";
+ const std::string original=std::string("localhost:")+port;
+ SMB::Address address;
+ require(SMB::parseAddress(" smb://NAS.Home/Downloads ",address)&&address.host=="nas.home"&&
+         address.port==445&&address.share=="Downloads","SMB accepts a hostname and share URI on its default port");
+ require(SMB::parseAddress("\\\\192.168.1.20\\Media",address)&&address.host=="192.168.1.20"&&address.share=="Media",
+         "SMB accepts a copied UNC share path");
+ require(!SMB::parseAddress("https://nas.home",address)&&!SMB::parseAddress("nas.home:1445",address)&&
+         !SMB::parseAddress("999.1.2.3",address)&&!SMB::parseAddress("smb://user:password@nas.home",address),
+         "SMB rejects web URLs, malformed IPs, newly entered custom ports and URL credentials");
  model=Model();
  model.destination="Hdd1:\\Direct";
- model.serverAddress=std::string("127.0.0.1:")+port;
+ model.serverAddress=original;
  model.serverUser="transfer-test";
+ model.sidebarFocus=true;
+ buttons(XINPUT_GAMEPAD_X);
+ require(model.panel==SmbHelp,"X opens SMB help from the Connection sidebar");
+ buttons(XINPUT_GAMEPAD_B);buttons(XINPUT_GAMEPAD_A);
+ buttons(XINPUT_GAMEPAD_A);
+ require(model.keyboard==ServerAddress&&model.keyLayout==NumberPad,"the address editor starts on the number pad");
+ buttons(XINPUT_GAMEPAD_BACK);
+ require(model.keyLayout==Letters,"Back switches from the number pad to the full keyboard");
+ buttons(XINPUT_GAMEPAD_B);
  draftPassword="incorrect";
  bool denied=false;
- try{connectSmb();}catch(const std::exception&){denied=true;}
- require(denied&&!model.smbConnected,"SMB rejects a wrong password without pairing");
+ try{connectSmb();}catch(const std::exception& e){denied=std::string(e.what()).find("rejected the SMB sign-in")!=std::string::npos;}
+ require(denied&&!model.smbConnected,"SMB reports a rejected login separately from a network failure");
  SMB::clearPassword(draftPassword);
  model.connectionIndex=PasswordField;
  buttons(XINPUT_GAMEPAD_A);
- for(size_t i=0;i<password.size();++i){
-  for(int page=0;page<3;++page){
-   const char* key=std::strchr(keyboardPages[page],password[i]);
-   if(!key)continue;
-   while(model.keyPage!=page)buttons(XINPUT_GAMEPAD_Y);
-   model.keyIndex=(int)(key-keyboardPages[page]);
-   buttons(XINPUT_GAMEPAD_A);
-   break;
-  }
- }
- require(model.input==std::string(password.size(),'*')&&makeFrameModel(model).input==model.input,
-         "the controller accepts mixed-case passwords and only renders a mask");
+ for(size_t i=0;i<password.size();++i)typeKey(password[i]);
+ buttons(XINPUT_GAMEPAD_LEFT_SHOULDER);
+ typeKey(' ');
+ buttons(XINPUT_GAMEPAD_X);
+ buttons(XINPUT_GAMEPAD_RIGHT_SHOULDER);
+ require(editPassword==password&&model.cursor==password.size(),"bumpers move the insertion point and X deletes before it");
+ buttons(XINPUT_GAMEPAD_RIGHT_THUMB);
+ require(model.passwordVisible&&editPassword==password&&
+         model.input==std::string(password.size(),'*')&&makeFrameModel(model).input==model.input,
+         "password reveal is limited to the editor and the UI model stays masked");
  buttons(XINPUT_GAMEPAD_START);
- handleDirection(2);
- buttons(XINPUT_GAMEPAD_A);
+ require(model.keyboard==NoKeyboard&&!model.passwordVisible&&editPassword.empty()&&model.input.empty()&&model.passwordSet,
+         "Done closes the reveal and clears the edit buffer");
+
+ model.connectionIndex=SaveServerButton;buttons(XINPUT_GAMEPAD_A);buttons(XINPUT_GAMEPAD_A);
+ require(model.servers.size()==1&&model.servers[0].address==original,"Save server stores one profile per address and username");
+ model.connectionIndex=ConnectButton;buttons(XINPUT_GAMEPAD_A);
  std::thread worker([]{controlWorker(NULL);});
  try{
   if(!waitFor(serverIdle,5000)||!model.smbConnected)throw std::runtime_error(model.status);
   require(model.direct&&!model.paired&&model.tab==0&&model.remotePath.empty()&&model.remote.size()==1,
-          "Connect opens the visible SMB disk shares without a companion");
+          "a DNS hostname opens the visible SMB disk shares without a companion");
   if(model.remote.empty())throw std::runtime_error("SMB fixture share missing");
   buttons(XINPUT_GAMEPAD_A);
   if(!waitFor(serverIdle,5000)||model.remote.size()!=1||model.remote.front().name!="Media")throw std::runtime_error(model.status);
@@ -81,14 +114,31 @@ static void testSmb(const char* port){
  SMB::Login named=activeSmb;
  named.address.share=model.remotePath;
  require(SMB::list(named,named.address.share,checkSmb).size()==1,"an explicit share opens without share enumeration");
- require(persistState(model),"SMB settings and transfer queue save successfully");
+ named.address.share="Missing share";
+ bool missing=false;
+ try{SMB::list(named,named.address.share,checkSmb);}catch(const std::exception& e){missing=std::string(e.what()).find("share not found")!=std::string::npos;}
+ require(missing,"a missing share gets a distinct error");
+ model.tab=2;model.connectionIndex=SaveServerButton;
+ model.serverAddress="nas.home/Family";model.serverUser="guest-downloads";
+ buttons(XINPUT_GAMEPAD_A);
+ require(persistState(model),"SMB settings, multiple server profiles and the transfer queue save successfully");
  require(diskFile("D:\\transfer360.cfg").find(password)==std::string::npos&&
          diskFile("D:\\transfer360-queue.txt").find(password)==std::string::npos,
          "SMB password is absent from saved settings and queued jobs");
- model=Model();load();
- require(model.direct&&!model.smbConnected&&!model.passwordSet&&model.serverUser=="transfer-test"&&
-         model.jobs.size()==2&&model.jobs.front().smb,"restart restores SMB settings and jobs and asks for the password");
  SMB::clearPassword(draftPassword);
+ model=Model();load();
+ require(model.direct&&!model.smbConnected&&!model.passwordSet&&model.servers.size()==2&&
+         model.jobs.size()==2&&model.jobs.front().smb,"restart restores both profiles and the SMB queue");
+ model.connectionIndex=SavedServersButton;buttons(XINPUT_GAMEPAD_A);buttons(XINPUT_GAMEPAD_A);
+ require(model.serverUser=="transfer-test"&&model.serverAddress==original&&model.connectionIndex==PasswordField&&
+         !model.passwordSet,"selecting a saved server restores its fields and focuses the password");
+ model.connectionIndex=SavedServersButton;buttons(XINPUT_GAMEPAD_A);buttons(XINPUT_GAMEPAD_X);
+ require(model.servers.size()==1&&model.serverAddress.empty(),"forgetting the selected profile clears its last-used fields");
+ require(writeSmall("D:\\transfer360.cfg","\t8100\t\tHdd1%3A%5CTransfers\t0\t1\t1\t0.3.0-dev.1\t192.168.1.20\tmedia\t1\n"),
+         "write a previous-version settings fixture");
+ model=Model();load();
+ require(model.servers.size()==1&&model.servers.front().address=="192.168.1.20"&&
+         model.servers.front().user=="media"&&model.accent==Mint,"migration saves the previously entered server and keeps its accent");
  SMB::clearPassword(activeSmb.password);
 }
 int main(int argc,char**argv){
@@ -96,14 +146,16 @@ int main(int argc,char**argv){
  testRoot=argv[1];mkdir(testRoot.c_str(),0700);mkdir((testRoot+"/D").c_str(),0700);mkdir((testRoot+"/H").c_str(),0700);
  InitializeCriticalSection(&modelLock);InitializeCriticalSection(&logLock);
  model.host="127.0.0.1";model.port=atoi(argv[2]);model.key=argv[3];model.paired=true;model.direct=false;model.destination="Hdd1:\\Transfers";
- // Exercise the actual A/B handler along the reported Settings route.
- model.tab=3;model.colorFocus=0;model.accent=0;model.settingsIndex=0;
- handleDirection(4);require(model.accent==0&&model.colorFocus==1,"Right selects a color without applying it");
- buttons(XINPUT_GAMEPAD_A);require(model.accent==1,"A applies the highlighted accent color");
- handleDirection(3);handleDirection(3);require(!model.sidebarFocus&&model.colorFocus==0,"Left stays within the color picker at its boundary");
+ // Exercise the actual Settings controls across both columns and the accent dialog.
+ model.tab=3;model.settingsIndex=Appearance;
+ require(model.accent==Ocean,"Ocean is the default accent");
+ buttons(XINPUT_GAMEPAD_A);require(model.panel==AccentPicker,"Accent color opens a separate picker");
+ handleDirection(2);require(model.accent==Ocean&&model.colorFocus==Violet,"the picker highlights a color before applying it");
+ buttons(XINPUT_GAMEPAD_A);require(model.accent==Violet&&model.panel==NoPanel,"A applies the selected color and closes the picker");
  buttons(XINPUT_GAMEPAD_B);require(model.sidebarFocus&&model.tab==3,"B returns from Settings to its sidebar item");buttons(XINPUT_GAMEPAD_A);
- handleDirection(2);handleDirection(2);handleDirection(2);require(model.settingsIndex==3,"three Down presses reach Application updates in visual order");
- buttons(XINPUT_GAMEPAD_A);require(model.xbbm.page==XBBM::Updates,"Settings opens the real XBBM update module");buttons(XINPUT_GAMEPAD_B);require(model.xbbm.page==XBBM::Closed&&model.settingsIndex==3,"B closes XBBM to the same Settings row");
+ handleDirection(4);require(model.settingsIndex==CompanionSettings,"Right moves to the matching Settings row");
+ handleDirection(1);handleDirection(1);require(model.settingsIndex==AppUpdates,"Up moves within the second Settings column");
+ buttons(XINPUT_GAMEPAD_A);require(model.xbbm.page==XBBM::Updates,"Settings opens the real XBBM update module");buttons(XINPUT_GAMEPAD_B);require(model.xbbm.page==XBBM::Closed&&model.settingsIndex==AppUpdates,"B closes XBBM to the same Settings row");
  try{
   handleDirection(2);buttons(XINPUT_GAMEPAD_A);std::string first=model.reportId;
   require(model.xbbm.page==XBBM::Report&&first.size()==32&&!model.reportQR.empty()&&model.reportUpload.empty(),"Report a bug creates a private QR locally before any upload");
@@ -111,7 +163,7 @@ int main(int argc,char**argv){
   sendXbbmReport();require(model.reportPhoneSaved&&model.reportTxtSaved&&model.reportState==4,"explicit Xbox submission joins the phone report");
   require(model.reportUpload.find(model.key)==std::string::npos&&model.reportUpload.find(model.host)==std::string::npos,"XBBM payload excludes server addresses and credentials");
   std::string frozen=model.reportUpload;Sleep(10);sendXbbmReport();require(model.reportUpload==frozen,"report retries keep the original frozen diagnostic payload");
-  buttons(XINPUT_GAMEPAD_B);handleDirection(1);require(model.settingsIndex==3,"closing a complete report restores working Settings navigation");
+  buttons(XINPUT_GAMEPAD_B);handleDirection(1);require(model.settingsIndex==AppUpdates,"closing a complete report restores working Settings navigation");
   model.paired=false;
   model.host.clear();
   model.key.clear();

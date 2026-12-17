@@ -9,7 +9,12 @@ struct Record:Painter{
  void line(float x,float y,float x2,float y2,unsigned c,float w=2){std::cout<<"[\"line\","<<x<<","<<y<<","<<x2<<","<<y2<<","<<c<<","<<w<<"],\n";}
 };
 int main(int argc,char**argv){Model m;m.tab=argc>1?atoi(argv[1]):0;m.sidebarFocus=argc>2&&strcmp(argv[2],"sidebar")==0;m.paired=true;m.host="192.168.1.42";m.port=8100;m.destination="Hdd1:\\Transfers";m.freeBytes=126ULL*1024*1024*1024;m.smbConnected=true;m.remotePath="Media/Downloads";m.localPath="Hdd1:\\Transfers";m.remoteIndex=2;
- if(m.tab==2){m.smbConnected=false;m.serverAddress="192.168.1.42";m.serverUser="media";}
+ if(m.tab==2){m.smbConnected=false;m.serverAddress="nas.home/Media";m.serverUser="media";}
+ if(argc>2&&strcmp(argv[2],"saved")==0){m.panel=SavedServers;m.servers.push_back(ServerProfile("nas.home/Media","media"));m.servers.push_back(ServerProfile("192.168.1.42/Backups","download"));}
+ if(argc>2&&strcmp(argv[2],"smb-help")==0)m.panel=SmbHelp;
+ if(argc>2&&strcmp(argv[2],"accent")==0){m.panel=AccentPicker;m.settingsIndex=Appearance;m.colorFocus=Ocean;}
+ if(argc>2&&strcmp(argv[2],"keyboard")==0){m.keyboard=ServerPassword;m.connectionIndex=PasswordField;m.input="**********";m.cursor=10;m.keyIndex=29;}
+ if(argc>2&&strcmp(argv[2],"numpad")==0){m.keyboard=ServerAddress;m.keyLayout=NumberPad;m.input="192.168.1.42";m.cursor=m.input.size();m.keyIndex=10;}
  if(argc>2&&strcmp(argv[2],"google")==0){m.googleOverlay=true;m.googleLink="http://192.168.1.42:8100/connect/demo";m.googleStatus="Waiting for approval on your phone...";m.googleQR=XBBM::qr(m.googleLink);}
  if(argc>2&&strcmp(argv[2],"report")==0){m.xbbm.page=XBBM::Report;m.xbbm.focus=3;m.reportState=3;m.reportId=std::string(32,'a');XBBM::Config c("Transfer360",TRANSFER360_VERSION,"CoolBeanApps/Transfer360","https://example.invalid");m.reportLink=XBBM::phoneUrl(c,m.reportId,"2026-12-12");m.reportQR=XBBM::qr(m.reportLink);m.status="Scan the QR on your phone and describe the issue.";}
  if(argc>2&&(strcmp(argv[2],"updates")==0||strcmp(argv[2],"history")==0)){m.xbbm.page=strcmp(argv[2],"updates")==0?XBBM::Updates:XBBM::History;m.xbbm.focus=1;m.updateState=3;m.updateVersion="0.4.0-dev.1";m.status="A GitHub update is available.";m.xbbm.notes="Direct SMB sign-in, a simpler connection screen and more room around files and controls.";XBBM::Release r;r.version="0.2.2-dev.1";r.notes="GitHub update installation and private bug reports.";m.xbbm.history.push_back(r);r.version="0.2.2-dev.2";m.xbbm.history.push_back(r);}

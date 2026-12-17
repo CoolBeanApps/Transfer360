@@ -184,7 +184,7 @@ private:
         if (progress) progress(completed, expected);
         const DWORD now = GetTickCount();
         require(now - lastByte < IdleTimeout && now - started < (expected ? 600000u : 45000u),
-                "GitHub stopped responding. Press A to retry");
+                "GitHub stopped responding. Try the update again");
     }
 
     sockaddr_in resolve(const std::string& host) {

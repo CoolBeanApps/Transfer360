@@ -1,12 +1,19 @@
 #include "core.h"
 #include <cctype>
 namespace t360 {
-const char* const keyboardPages[]={
+static const char* const keyboardPages[]={
  "1234567890" "qwertyuiop" "asdfghjkl;" "zxcvbnm,./",
  "1234567890" "QWERTYUIOP" "ASDFGHJKL:" "ZXCVBNM<>?",
  "!@#$%^&*()" "-_+=[]{}~`" "\\|\"':;<>?/" " .,@#$%^&*"
 };
+const char* const accentNames[]={"Mint","Ocean","Violet","Amber"};
 const int fileRows=6,transferRows=4;
+int keyboardColumns(const Model& m){return m.keyboard==PairingCode?3:m.keyLayout==NumberPad?4:10;}
+const char* keyboardKeys(const Model& m){
+ if(m.keyboard==PairingCode)return "123456789 0 ";
+ if(m.keyLayout==NumberPad)return "789/" "456-" "123." "0_ @";
+ return keyboardPages[m.keyLayout==Symbols?2:m.keyCaps?1:0];
+}
 std::string num(U64 n){char b[40];
 #ifdef TRANSFER360_HOST
 sprintf(b,"%llu",n);
@@ -46,7 +53,13 @@ bool enterPage(Model& m) {
  m.sidebarFocus=false;
  return true;
 }
-bool applyAccent(Model&m){if(m.tab!=3||m.settingsIndex!=0||m.sidebarFocus)return false;bool changed=m.accent!=m.colorFocus;m.accent=m.colorFocus;return changed;}
+bool applyAccent(Model& m){
+ if(m.panel!=AccentPicker)return false;
+ const bool changed=m.accent!=m.colorFocus;
+ m.accent=m.colorFocus;
+ m.panel=NoPanel;
+ return changed;
+}
 int sidebarTab(int position){const int order[]={2,0,1,3};return order[std::max(0,std::min(3,position))];}
 int sidebarPosition(int tab){for(int i=0;i<4;++i)if(sidebarTab(i)==tab)return i;return 0;}
 bool navigate(Model& m,int d) {
@@ -55,13 +68,24 @@ bool navigate(Model& m,int d) {
  if(m.quitConfirm)return false;
  if(m.googleOverlay)return false;
  if(m.keyboard){
-  int columns=m.keyboard==PairingCode?3:10, count=columns*4;
+  const int columns=keyboardColumns(m), count=columns*4;
   if(d==1)m.keyIndex=(m.keyIndex+count-columns)%count;
   if(d==2)m.keyIndex=(m.keyIndex+columns)%count;
   if(d==3)m.keyIndex=(m.keyIndex/columns)*columns+(m.keyIndex+columns-1)%columns;
   if(d==4)m.keyIndex=(m.keyIndex/columns)*columns+(m.keyIndex+1)%columns;
   return false;
  }
+ if(m.panel==AccentPicker){
+  if(d==1)m.colorFocus=std::max((int)Mint,m.colorFocus-1);
+  if(d==2)m.colorFocus=std::min((int)Amber,m.colorFocus+1);
+  return false;
+ }
+ if(m.panel==SavedServers){
+  if(d==1&&m.serverIndex>0)--m.serverIndex;
+  if(d==2&&m.serverIndex+1<(int)m.servers.size())++m.serverIndex;
+  return false;
+ }
+ if(m.panel!=NoPanel)return false;
  if(m.companionOpen){
   if(d==1&&m.companionIndex>BridgeAddressField)--m.companionIndex;
   if(d==2&&m.companionIndex<GoogleButton)++m.companionIndex;
@@ -87,13 +111,14 @@ bool navigate(Model& m,int d) {
   if(d==2&&m.queueIndex<(int)m.jobs.size()-1)++m.queueIndex;
  }else if(m.tab==2){
   if(d==1&&m.connectionIndex>AddressField)--m.connectionIndex;
-  if(d==2&&m.connectionIndex<ConnectButton)++m.connectionIndex;
+  if(d==2&&m.connectionIndex<SavedServersButton)++m.connectionIndex;
   if(d==3)m.sidebarFocus=true;
  }else{
-  if(d==3){if(m.settingsIndex==0)m.colorFocus=std::max(0,m.colorFocus-1);else m.sidebarFocus=true;}
-  if(d==1&&m.settingsIndex>0)--m.settingsIndex;
-  if(d==2&&m.settingsIndex<CompanionSettings)++m.settingsIndex;
-  if(m.settingsIndex==0&&d==4)m.colorFocus=std::min(3,m.colorFocus+1);
+  const int row=m.settingsIndex%3;
+  if(d==1&&row>0)--m.settingsIndex;
+  if(d==2&&row<2)++m.settingsIndex;
+  if(d==3){if(m.settingsIndex>=AppUpdates)m.settingsIndex-=3;else m.sidebarFocus=true;}
+  if(d==4&&m.settingsIndex<AppUpdates)m.settingsIndex+=3;
  }
  return false;
 }
@@ -101,11 +126,13 @@ bool navigate(Model& m,int d) {
 Model makeFrameModel(const Model&s){
  Model m;
  m.host=s.host;m.remotePath=s.remotePath;m.localPath=s.localPath;m.destination=s.destination;m.status=s.status;
- m.serverAddress=s.serverAddress;m.serverUser=s.serverUser;m.signedInUser=s.signedInUser;m.passwordSet=s.passwordSet;
+ m.serverAddress=s.serverAddress;m.serverUser=s.serverUser;m.signedInAddress=s.signedInAddress;m.signedInUser=s.signedInUser;m.passwordSet=s.passwordSet;
+ m.servers=s.servers;m.serverIndex=s.serverIndex;m.panel=s.panel;
  m.direct=s.direct;m.smbConnected=s.smbConnected;m.companionOpen=s.companionOpen;m.companionIndex=s.companionIndex;
  m.port=s.port;m.tab=s.tab;m.pane=s.pane;m.connectionIndex=s.connectionIndex;m.settingsIndex=s.settingsIndex;m.accent=s.accent;
  m.busy=s.busy;m.paired=s.paired;m.pauseAll=s.pauseAll;m.quitConfirm=s.quitConfirm;m.sidebarFocus=s.sidebarFocus;m.freeBytes=s.freeBytes;
- m.keyboard=s.keyboard;m.keyIndex=s.keyIndex;m.keyPage=s.keyPage;m.input=s.input;m.keyboardError=s.keyboardError;m.totalJobs=(int)s.jobs.size();m.totalActive=0;
+ m.keyboard=s.keyboard;m.keyIndex=s.keyIndex;m.keyLayout=s.keyLayout;m.keyCaps=s.keyCaps;m.passwordVisible=s.passwordVisible;
+ m.cursor=s.cursor;m.input=s.input;m.keyboardError=s.keyboardError;m.totalJobs=(int)s.jobs.size();m.totalActive=0;
  m.googleOverlay=s.googleOverlay;m.googleLink=s.googleLink;m.googleStatus=s.googleStatus;m.googleQR=s.googleQR;
  m.updateState=s.updateState;m.updateVersion=s.updateVersion;
  m.updateDialog=s.updateDialog;m.updateProgress=s.updateProgress;
@@ -126,6 +153,37 @@ Model makeFrameModel(const Model&s){
  }
  m.queueIndex=s.queueIndex-start;
  return m;
+}
+
+float controllerIcon(Painter& p,float x,float y,ControllerButton button){
+ const unsigned light=0xffe2eaf1,ink=0xff13212c;
+ if(button<=PadY){
+  const unsigned colors[]={0xff1a753f,0xffb32d36,0xff236cb1,0xff8c6500};
+  p.box(x,y,26,26,colors[button],13);
+  p.text(x+7,y+2,std::string(1,"ABXY"[button]),18,0xffffffff,15);
+  return 26;
+ }
+ if(button==PadStart||button==PadBack){
+  p.box(x,y+4,30,18,light,9);
+  for(int i=0;i<8;++i){
+   const float h=10.0f-i;
+   p.box(button==PadStart?x+12+i:x+17-i,y+13-h/2,1,h,ink);
+  }
+  return 30;
+ }
+ if(button==PadLS||button==PadRS){
+  p.box(x+3,y+19,22,5,light,2);
+  p.box(x+6,y+1,16,20,light,8);
+  p.text(x+9,y+1,button==PadLS?"L":"R",16,ink,13);
+  return 28;
+ }
+ p.box(x,y+4,34,19,light,5);
+ p.text(x+7,y+4,button==PadLB?"LB":button==PadRB?"RB":"LT",16,ink,24);
+ return 34;
+}
+void controllerHint(Painter& p,float x,float y,ControllerButton button,const std::string& label){
+ const float iconWidth=controllerIcon(p,x,y,button);
+ p.text(x+iconWidth+8,y+2,label,18,0xffc0cfdd,220);
 }
 
 }

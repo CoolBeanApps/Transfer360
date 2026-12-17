@@ -1,52 +1,81 @@
 // Controller actions shared by the console and runtime integration checks.
 static void handleDirection(int d){Lock l(modelLock);if(navigate(model,d))saveLocked();}
-static void closeXbbm(){Lock l(modelLock);if(model.xbbm.page==XBBM::History){model.xbbm.page=XBBM::Updates;model.xbbm.focus=4;return;}model.settingsIndex=model.xbbm.page==XBBM::Report?4:3;model.xbbm.page=XBBM::Closed;model.tab=3;model.sidebarFocus=false;}
+static void closeXbbm(){Lock l(modelLock);if(model.xbbm.page==XBBM::History){model.xbbm.page=XBBM::Updates;model.xbbm.focus=4;return;}model.settingsIndex=model.xbbm.page==XBBM::Report?BugReport:AppUpdates;model.xbbm.page=XBBM::Closed;model.tab=3;model.sidebarFocus=false;}
 static void beginKeyboard(int kind,const std::string& value=""){
  Lock l(modelLock);
  model.keyboard=kind;
  model.keyboardError.clear();
- model.keyPage=0;
+ model.keyLayout=kind==ServerAddress||kind==CompanionAddress?NumberPad:Letters;
+ model.keyCaps=false;
  model.keyIndex=0;
+ model.passwordVisible=false;
  SMB::clearPassword(editPassword);
  if(kind==ServerPassword){
   editPassword=draftPassword;
   model.input=std::string(editPassword.size(),'*');
  }else model.input=value;
+ model.cursor=model.input.size();
 }
-static void keyboardButtons(WORD pressed){
+static void closeKeyboardLocked(){
+ model.keyboard=NoKeyboard;
+ model.input.clear();
+ model.passwordVisible=false;
+ SMB::clearPassword(editPassword);
+}
+static void keyboardButtons(WORD pressed,bool symbolsPressed){
  Lock l(modelLock);
  const int kind=model.keyboard;
- if(pressed&XINPUT_GAMEPAD_B){
-  model.keyboard=NoKeyboard;
-  model.input.clear();
-  SMB::clearPassword(editPassword);
-  return;
- }
+ if(pressed&XINPUT_GAMEPAD_B){closeKeyboardLocked();return;}
  std::string& value=kind==ServerPassword?editPassword:model.input;
+ const bool code=kind==PairingCode;
+ if((pressed&XINPUT_GAMEPAD_LEFT_SHOULDER)&&model.cursor>0)--model.cursor;
+ if((pressed&XINPUT_GAMEPAD_RIGHT_SHOULDER)&&model.cursor<value.size())++model.cursor;
  if(pressed&XINPUT_GAMEPAD_X){
-  if(!value.empty()){value[value.size()-1]=0;value.erase(value.size()-1);}
+  if(model.cursor>0){
+   --model.cursor;
+   value[model.cursor]=0;
+   value.erase(model.cursor,1);
+  }
   model.keyboardError.clear();
  }
- const bool code=kind==PairingCode;
- if((pressed&XINPUT_GAMEPAD_Y)&&!code)model.keyPage=(model.keyPage+1)%3;
- const char* numeric="123456789 0 ";
+ if(!code){
+  if(pressed&XINPUT_GAMEPAD_BACK){
+   model.keyLayout=model.keyLayout==NumberPad?Letters:NumberPad;
+   model.keyIndex=0;
+  }
+  if(symbolsPressed){
+   model.keyLayout=model.keyLayout==Symbols?Letters:Symbols;
+   model.keyIndex=0;
+  }
+  if(pressed&XINPUT_GAMEPAD_LEFT_THUMB){
+   if(model.keyLayout!=Letters){model.keyLayout=Letters;model.keyIndex=0;}
+   model.keyCaps=!model.keyCaps;
+  }
+ }
+ if(kind==ServerPassword&&(pressed&XINPUT_GAMEPAD_RIGHT_THUMB))model.passwordVisible=!model.passwordVisible;
  char ch=0;
- if(pressed&XINPUT_GAMEPAD_A)ch=code?numeric[model.keyIndex]:keyboardPages[model.keyPage][model.keyIndex];
- if((pressed&XINPUT_GAMEPAD_RIGHT_SHOULDER)&&!code)ch=' ';
- if(ch&&value.size()<(code?6u:128u)&&(!code||ch!=' ')){
-  value+=ch;
+ if(pressed&XINPUT_GAMEPAD_A){
+  ch=keyboardKeys(model)[model.keyIndex];
+  if(code&&ch==' ')ch=0;
+ }
+ if((pressed&XINPUT_GAMEPAD_Y)&&!code)ch=' ';
+ const size_t limit=code?6u:kind==ServerAddress?256u:128u;
+ if(ch&&value.size()<limit){
+  value.insert(model.cursor,1,ch);
+  ++model.cursor;
   model.keyboardError.clear();
  }
  if(kind==ServerPassword)model.input=std::string(editPassword.size(),'*');
  if(!(pressed&XINPUT_GAMEPAD_START))return;
  if(kind==ServerAddress){
   SMB::Address address;
-  if(!value.empty()&&!SMB::parseAddress(value,address)){
-   model.keyboardError="Enter an IPv4 address, such as 192.168.1.20";
+  if(!value.empty()&&!SMB::parseAddress(value,address,value==model.serverAddress)){
+   model.keyboardError=SMB::addressError(value);
    return;
   }
-  if(model.serverAddress!=value){SMB::clearPassword(draftPassword);model.passwordSet=false;}
-  model.serverAddress=value;
+  const std::string canonical=value.empty()?"":SMB::formatAddress(address);
+  if(model.serverAddress!=canonical){SMB::clearPassword(draftPassword);model.passwordSet=false;}
+  model.serverAddress=canonical;
  }else if(kind==ServerUser){
   if(model.serverUser!=value){SMB::clearPassword(draftPassword);model.passwordSet=false;}
   model.serverUser=value;
@@ -57,7 +86,7 @@ static void keyboardButtons(WORD pressed){
  }else if(kind==CompanionAddress){
   std::string host;int port;
   if(!validAddress(value,host,port)){
-   model.keyboardError="Enter an IPv4 address, such as 192.168.1.20:8100";
+   model.keyboardError="Enter your companion's IPv4 address.";
    return;
   }
   if(model.host!=host||model.port!=port){
@@ -76,9 +105,60 @@ static void keyboardButtons(WORD pressed){
   enqueueCommand(3,value);
  }
  model.status.clear();
- model.keyboard=NoKeyboard;
- model.input.clear();
+ closeKeyboardLocked();
  if(kind!=ServerPassword&&!code)saveLocked();
+}
+static void saveCurrentServer(){
+ Lock l(modelLock);
+ SMB::Address address;
+ if(!SMB::parseAddress(model.serverAddress,address,true)||!SMB::validUser(model.serverUser)){
+  model.status="Enter a server address and SMB username to save this connection.";
+  return;
+ }
+ if(!rememberServer(model.servers,SMB::formatAddress(address),model.serverUser)){
+  model.status="Remove a saved server to make room.";
+  return;
+ }
+ saveLocked();
+ model.status="Server saved.";
+}
+static void panelButtons(WORD pressed){
+ Lock l(modelLock);
+ if(pressed&XINPUT_GAMEPAD_B){model.panel=NoPanel;return;}
+ if(model.panel==SmbHelp){
+  if(pressed&(XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_X))model.panel=NoPanel;
+  return;
+ }
+ if(model.panel==AccentPicker){
+  if((pressed&XINPUT_GAMEPAD_A)&&applyAccent(model))saveLocked();
+  return;
+ }
+ if(model.servers.empty()||model.busy)return;
+ const ServerProfile profile=model.servers[model.serverIndex];
+ if(pressed&XINPUT_GAMEPAD_A){
+  if(model.serverAddress!=profile.address||model.serverUser!=profile.user){
+   SMB::clearPassword(draftPassword);
+   if(model.smbConnected&&model.signedInAddress==profile.address&&model.signedInUser==profile.user)
+    draftPassword=activeSmb.password;
+  }
+  model.serverAddress=profile.address;
+  model.serverUser=profile.user;
+  model.passwordSet=!draftPassword.empty();
+  model.connectionIndex=model.passwordSet?ConnectButton:PasswordField;
+  model.panel=NoPanel;
+  model.status.clear();
+  saveLocked();
+ }else if(pressed&XINPUT_GAMEPAD_X){
+  model.servers.erase(model.servers.begin()+model.serverIndex);
+  model.serverIndex=std::max(0,std::min(model.serverIndex,(int)model.servers.size()-1));
+  if(model.serverAddress==profile.address&&model.serverUser==profile.user){
+   model.serverAddress.clear();
+   model.serverUser.clear();
+   model.passwordSet=false;
+   SMB::clearPassword(draftPassword);
+  }
+  saveLocked();
+ }
 }
 static void companionButtons(const Model& m,WORD pressed){
  if(pressed&XINPUT_GAMEPAD_B){
@@ -144,7 +224,7 @@ static void transferButtons(const Model& m,WORD pressed){
   saveLocked();
  }else if((pressed&XINPUT_GAMEPAD_X)&&job.state!=3){job.state=5;saveLocked();}
 }
-static void buttons(WORD pressed){Model m;{Lock l(modelLock);m=model;}
+static void buttons(WORD pressed,bool symbolsPressed=false){Model m;{Lock l(modelLock);m=model;}
  if(m.updateDialog==1||m.updateDialog==4){
   if(pressed&XINPUT_GAMEPAD_B){Lock l(modelLock);model.updateDialog=0;model.updateProgress="";}
   else if((pressed&XINPUT_GAMEPAD_A)&&m.updateDialog==1)queueGitHubInstall();
@@ -182,8 +262,10 @@ static void buttons(WORD pressed){Model m;{Lock l(modelLock);m=model;}
   if(pressed&XINPUT_GAMEPAD_B){Lock l(modelLock);model.quitConfirm=false;}
   return;
  }
- if(m.keyboard){keyboardButtons(pressed);return;}
+ if(m.keyboard){keyboardButtons(pressed,symbolsPressed);return;}
+ if(m.panel!=NoPanel){panelButtons(pressed);return;}
  if(m.companionOpen){companionButtons(m,pressed);return;}
+ if(m.tab==2&&(pressed&XINPUT_GAMEPAD_X)){Lock l(modelLock);model.panel=SmbHelp;return;}
  if(pressed&XINPUT_GAMEPAD_BACK){Lock l(modelLock);model.quitConfirm=true;return;}
  if(pressed&XINPUT_GAMEPAD_LEFT_SHOULDER){Lock l(modelLock);model.sidebarFocus=!model.sidebarFocus;return;}
  if(m.sidebarFocus){
@@ -204,11 +286,18 @@ static void buttons(WORD pressed){Model m;{Lock l(modelLock);m=model;}
    {Lock l(modelLock);model.status="Connecting over SMB...";}
    enqueueCommand(ConnectSMB);
    break;
+  case SaveServerButton:saveCurrentServer();break;
+  case SavedServersButton:{
+   Lock l(modelLock);
+   model.panel=SavedServers;
+   model.serverIndex=0;
+   break;
+  }
   }
   return;
  }
  switch(m.settingsIndex){
- case Appearance:{Lock l(modelLock);if(applyAccent(model))saveLocked();break;}
+ case Appearance:{Lock l(modelLock);model.panel=AccentPicker;model.colorFocus=model.accent;break;}
  case Refresh:if(!m.busy)enqueueCommand(7);break;
  case ConnectionSettings:{Lock l(modelLock);model.tab=2;model.connectionIndex=AddressField;model.status.clear();break;}
  case AppUpdates:{Lock l(modelLock);model.xbbm.page=XBBM::Updates;model.xbbm.focus=0;model.xbbm.working=false;break;}

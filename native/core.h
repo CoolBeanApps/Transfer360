@@ -1,6 +1,6 @@
 #ifndef TRANSFER360_CORE_H
 #define TRANSFER360_CORE_H
-#define TRANSFER360_VERSION "0.3.0-dev.1"
+#define TRANSFER360_VERSION "0.3.1-dev.1"
 #include "xbbm.h"
 #include <string>
 #include <vector>
@@ -26,21 +26,33 @@ struct Job {
 };
 // state: 0 queued, 1 downloading, 2 paused, 3 complete, 4 failed, 5 canceled.
 enum Keyboard { NoKeyboard, ServerAddress, ServerUser, ServerPassword, CompanionAddress, PairingCode };
-enum Setting { Appearance, Refresh, ConnectionSettings, AppUpdates, BugReport, CompanionSettings };
-enum ConnectionField { AddressField, UserField, PasswordField, ConnectButton };
+enum KeyboardLayout { Letters, Symbols, NumberPad };
+enum Setting { ConnectionSettings, Refresh, Appearance, AppUpdates, BugReport, CompanionSettings };
+enum ConnectionField { AddressField, UserField, PasswordField, ConnectButton, SaveServerButton, SavedServersButton };
 enum CompanionField { BridgeAddressField, PairButton, BridgeBrowseButton, GoogleButton };
-extern const char* const keyboardPages[3];
+enum Panel { NoPanel, SavedServers, SmbHelp, AccentPicker };
+enum Accent { Mint, Ocean, Violet, Amber, AccentCount };
+extern const char* const accentNames[AccentCount];
+struct ServerProfile {
+ std::string address,user;
+ ServerProfile(const std::string& a,const std::string& u):address(a),user(u){}
+};
+enum ControllerButton { PadA, PadB, PadX, PadY, PadLB, PadRB, PadLT, PadStart, PadBack, PadLS, PadRS };
 extern const int fileRows, transferRows;
 struct Model {
  std::string host,key,remotePath,localPath,destination,status,serverAddress,serverUser;
- std::string signedInUser,keyboardError;
+ std::string signedInAddress,signedInUser,keyboardError;
  std::vector<Entry> remote,local; std::vector<Job> jobs;
+ std::vector<ServerProfile> servers;
  int port,tab,pane,remoteIndex,localIndex,queueIndex,connectionIndex,settingsIndex,accent;
- int colorFocus,companionIndex,keyPage;
+ int colorFocus,companionIndex,serverIndex,panel;
  XBBM::State xbbm;
  bool busy,paired,pauseAll,quitConfirm,sidebarFocus; U64 freeBytes;
  bool direct,smbConnected,passwordSet,companionOpen;
- int keyboard,keyIndex,totalJobs,totalActive; std::string input; // Password input here is masked.
+ int keyboard,keyIndex,keyLayout,totalJobs,totalActive;
+ bool keyCaps,passwordVisible;
+ size_t cursor;
+ std::string input; // Password input here is masked.
  std::string googleLink,googleStatus;
  std::string updateVersion;
  std::string updateProgress;
@@ -54,7 +66,7 @@ struct Model {
  bool reportPhoneSaved,reportTxtSaved;
  std::vector<std::string> reportQR;
  int reportState; // 0 closed, 1 confirm, 2 sending, 3 waiting, 4 complete, 5 failed, 6 expired.
- Model():port(8100),tab(2),pane(0),remoteIndex(0),localIndex(0),queueIndex(0),connectionIndex(0),settingsIndex(0),accent(0),colorFocus(0),companionIndex(0),keyPage(0),busy(false),paired(false),pauseAll(false),quitConfirm(false),sidebarFocus(false),freeBytes(0),direct(true),smbConnected(false),passwordSet(false),companionOpen(false),keyboard(NoKeyboard),keyIndex(0),totalJobs(-1),totalActive(-1),updateDialog(0),updateState(0),googleOverlay(false),reportPhoneSaved(false),reportTxtSaved(false),reportState(0){xbbm.channel=std::string(TRANSFER360_VERSION).find('-')==std::string::npos?0:1;}
+ Model():port(8100),tab(2),pane(0),remoteIndex(0),localIndex(0),queueIndex(0),connectionIndex(AddressField),settingsIndex(ConnectionSettings),accent(Ocean),colorFocus(Ocean),companionIndex(0),serverIndex(0),panel(NoPanel),busy(false),paired(false),pauseAll(false),quitConfirm(false),sidebarFocus(false),freeBytes(0),direct(true),smbConnected(false),passwordSet(false),companionOpen(false),keyboard(NoKeyboard),keyIndex(0),keyLayout(Letters),totalJobs(-1),totalActive(-1),keyCaps(false),passwordVisible(false),cursor(0),updateDialog(0),updateState(0),googleOverlay(false),reportPhoneSaved(false),reportTxtSaved(false),reportState(0){xbbm.channel=std::string(TRANSFER360_VERSION).find('-')==std::string::npos?0:1;}
  bool serverReady() const {return direct?smbConnected:paired;}
 };
 std::string num(U64 n);
@@ -70,6 +82,8 @@ std::string safeRelative(const std::string& path);
 std::string partialName(const std::string& identity);
 std::string jobLabel(int state);
 bool validAddress(const std::string& text,std::string& host,int& port);
+int keyboardColumns(const Model& model);
+const char* keyboardKeys(const Model& model);
 // Directions: 1 up, 2 down, 3 left, 4 right. Returns true when preferences change.
 bool navigate(Model& model,int direction);
 bool enterPage(Model& model);
@@ -83,8 +97,10 @@ struct Painter {
  virtual void text(float x,float y,const std::string& s,float size,unsigned color,float maxWidth=10000)=0;
  virtual void line(float x,float y,float x2,float y2,unsigned color,float width=2)=0;
 };
+float controllerIcon(Painter& painter,float x,float y,ControllerButton button);
+void controllerHint(Painter& painter,float x,float y,ControllerButton button,const std::string& label);
 // Copy at most the visible rows; graphics never hold the runtime state lock.
 Model makeFrameModel(const Model& source);
-void draw(Painter& p,const Model& m,unsigned long tick);
+void draw(Painter& p,const Model& m,unsigned long tick,const std::string* revealedPassword=NULL);
 }
 #endif

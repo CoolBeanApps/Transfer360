@@ -50,7 +50,7 @@ python3 scripts/assets.py
 python3 scripts/render_preview.py
 ```
 
-The asset and preview scripts need Pillow and DejaVu Sans. `scripts/assets.py` regenerates 13 native bitmap font sizes, integer advances and the matching host-preview metadata. Run it before rendering previews. The preview uses those exact bitmap pixels, with no vector-font substitution. The native renderer batches geometry and multiplies both RGB and alpha in its own shader, with a solid dark clear color.
+The asset and preview scripts need Pillow and Liberation Sans (the `fonts-liberation` package on Debian). `scripts/assets.py` regenerates 13 native bitmap font sizes, integer advances and the matching host-preview metadata. Run it before rendering previews. The preview uses those exact bitmap pixels, with no vector-font substitution. The native renderer batches geometry and multiplies both RGB and alpha in its own shader, with a solid dark clear color.
 
 ## Native transfer and freeze regression checks
 
@@ -70,7 +70,7 @@ Regenerate the offline support QR with `python3 scripts/support_assets.py` whene
 python3 scripts/build.py --xdk /path/to/XDK --wibo /path/to/wibo --oxdk /path/to/OXDK --llvm /path/to/Browser360-Xenon-Clang22-Linux-x64
 ```
 
-The 0.3.0 development package uses this backend with OXDK commit `b175c2c16446f0af33b75cb49a7140d6a2cab3b5`. Its XEX structure checks pass; execution on a console remains unverified. No SDK, compiler, or debug-server binaries are included in the release.
+The 0.3.1 development package uses this backend with OXDK commit `b175c2c16446f0af33b75cb49a7140d6a2cab3b5`. Its XEX structure checks pass; execution on a console remains unverified. No SDK, compiler, or debug-server binaries are included in the release.
 
 After building, rendering previews and updating the validation notes:
 
@@ -78,7 +78,7 @@ After building, rendering previews and updating the validation notes:
 python3 scripts/package.py
 ```
 
-The packaging script needs PyYAML. It embeds the companion in the ZimaOS YAML, verifies the package checksum and creates a source ZIP. Without `build/default.xex` and `build/build.json`, it assembles `Transfer360-v0.3.0-dev.1-bridge-preview.zip` without a console executable. After the XDK build it assembles `Transfer360-v0.3.0-dev.1.zip` with the new XEX. It never downloads compiler tools or substitutes another app's XEX.
+The packaging script needs PyYAML. It embeds the companion in the ZimaOS YAML, verifies the package checksum and creates a source ZIP. Without `build/default.xex` and `build/build.json`, it assembles `Transfer360-v0.3.1-dev.1-bridge-preview.zip` without a console executable. After the XDK build it assembles `Transfer360-v0.3.1-dev.1.zip` with the new XEX. It never downloads compiler tools or substitutes another app's XEX.
 
 `python3 scripts/check_installer.py` starts the exact embedded server payload in a temporary directory, pairs a client, transfers and resumes real bytes, restarts it, and verifies that the pairing survives. This checks the payload bootstrap outside Docker; it does not validate an actual ZimaOS custom-app import.
 

@@ -8,7 +8,11 @@ struct Address {
  int port;
  Address():port(445){}
 };
-bool parseAddress(const std::string& text,Address& address);
+// The legacy port option is for configurations already saved by older builds.
+bool parseAddress(const std::string& text,Address& address,bool allowLegacyPort=false);
+std::string formatAddress(const Address& address);
+const char* addressError(const std::string& text);
+bool validUser(const std::string& user);
 void clearPassword(std::string& password);
 
 struct Login {
